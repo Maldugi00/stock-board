@@ -44,6 +44,12 @@
       "name": "에버지",
       "group": "watch",
       "mode": "def"
+    },
+    {
+      "code": "ANT",
+      "ex": "NAS",
+      "name": "앤트로픽",
+      "group": "watch"
     }
   ]
 }
