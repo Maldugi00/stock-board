@@ -193,6 +193,10 @@ header.top{display:flex;flex-direction:column;gap:10px}
 .log li.done .txt{color:#aab3bf}
 .log li:not(.on):not(.done){opacity:.5}
 .log.rolling{min-height:66px}
+.log li{display:none} .log li.on{display:grid}
+.log.open li,.log.open.rolling li{display:grid;animation:none}
+.logt{display:block;margin:6px auto 0;width:44px;height:28px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:14px;line-height:1;cursor:pointer}
+.logt[aria-expanded=true]{color:var(--accent);border-color:var(--accent)}
 .log.rolling li{display:none}
 .log.rolling li.on{display:grid;animation:rise .5s ease}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
@@ -364,7 +368,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
 
   <header class="top">
     <h1 class="sr">주식 관제 보드</h1>
-    <div class="toprow"><nav class="sw" aria-label="시장 전환"><a href="./" aria-current="page">국내</a><a href="us.html">미국</a></nav><div class="ver mono">v2.3.0</div></div>
+    <div class="toprow"><nav class="sw" aria-label="시장 전환"><a href="./" aria-current="page">국내</a><a href="us.html">미국</a></nav><div class="ver mono">v2.4.0</div></div>
     <div class="notice">
       <span class="nt-k">공지</span>
       <span class="nt-t" id="notice">데이터를 불러오는 중이에요.</span>
@@ -459,6 +463,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       </div>
       <p class="read" style="margin:0"><b>읽는 법</b> 의견을 주고받다 가운데로 모여 결론이 됩니다. 원을 누르면 근거가 나와요. 결론은 일봉 기준 프로그램 신호예요.</p>
       <ol class="log" id="log" style="margin:0" aria-label="AI 사이의 대화 기록"></ol>
+      <button class="logt" id="log-t" type="button" aria-expanded="false" aria-controls="log" aria-label="대화 전체 펼치기"><span aria-hidden="true">▾</span></button>
       <div class="detail" id="detail" aria-live="polite"></div>
       <div class="panel" id="plan"></div>
       <div class="panel" id="score"></div>
@@ -1203,7 +1208,7 @@ function renderRec(){
   var cnt=function(g){ return items.filter(function(x){ return x.grade===g; }).length; };
   var rows=list.map(function(x,k){ var open=state.reco===x.code;
     return '<li><button class="rrow" data-reco="'+x.code+'" aria-expanded="'+open+'"><span class="rn">'+esc(x.name)+'<i>'+(x.ind?esc(x.ind):x.mkt)+'</i></span>'+recSpark(x.spark,64,24)+'<span class="rs">'+x.score+'</span></button>'+(open?card(x):'')+'</li>'; }).join('');
-  var trk=(REC.track||[]).filter(function(t){ return !t.closed || t.verdict==='moved'; });
+  var trk=(REC.track||[]).filter(function(t){ return !t.closed && t.verdict!=='drop' && t.verdict!=='moved'; });   // 제외 권장·추적 끝은 화면에서만 숨김(서버 기록은 그대로)
   var trows=trk.map(function(t){ var sp=function(v){ return '<span class="'+(v>=0?'up':'down')+'">'+pc(v)+'</span>'; };
     return '<tr><th>'+esc(t.name)+'<i>'+md(t.added)+' 추천 · '+t.days+'거래일</i></th><td>'+esc(t.grade||'')+'</td><td>'+sp(t.ret||0)+'</td><td>'+sp(t.rel||0)+'</td><td><span class="pill '+(t.verdict==='add'?'buy':t.verdict==='drop'?'trim':'wait')+'">'+VN[t.verdict]+'</span></td></tr>'; }).join('');
   el.innerHTML='<div class="panel brief">'+
@@ -1419,6 +1424,11 @@ function krSearch(q){
     : '<li class="hint">찾는 종목이 없어요. 이름이나 6자리 코드로 찾아 주세요.</li>';
 }
 (function(){ var ki=$('kr-s'); if (ki) ki.addEventListener('input', function(){ clearTimeout(krSearch.t); var v=this.value; krSearch.t=setTimeout(function(){ krSearch(v); }, 200); }); })();
+
+/* ── 대화 하이라이트: 한 칸만 보이고, 버튼으로 전체 펼치기·접기 ── */
+(function(){ var b=$('log-t'); if (!b) return; b.addEventListener('click', function(){
+  var open=!$('log').classList.contains('open'); $('log').classList.toggle('open', open);
+  b.setAttribute('aria-expanded', open); b.setAttribute('aria-label', open?'대화 접기':'대화 전체 펼치기'); b.firstChild.textContent=open?'▴':'▾'; }); })();
 
 })();
 </script>

@@ -82,7 +82,11 @@ button{cursor:pointer}
 .toprow{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .ract{display:flex;gap:6px;margin-top:10px}
 .row.pend{opacity:.55;cursor:default}
-.top3 article{grid-template-columns:26px minmax(0,1fr) auto auto !important}
+.top3 article{grid-template-columns:26px minmax(0,1fr) auto auto 32px !important}
+.tadd{width:32px;padding:4px 0}
+.tin{font-size:11px;color:var(--muted);text-align:center}
+.ksb{margin-top:10px} .ksb input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.kres{list-style:none;margin:6px 0 0;padding:0} .kres li{display:flex;align-items:center;gap:6px;padding:8px 2px;border-bottom:1px solid var(--line)} .kres .kn{flex:1;min-width:0} .kres .kn b{display:block;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .kres .kn i{display:block;font-style:normal;font-size:11px;color:var(--muted)}
 .tsp{display:flex;align-items:center}
 .tsp .rsp{width:64px;height:26px}
 .del.arm{color:#fff;background:var(--up);border-color:var(--up)}
@@ -189,6 +193,10 @@ header.top{display:flex;flex-direction:column;gap:10px}
 .log li.done .txt{color:#aab3bf}
 .log li:not(.on):not(.done){opacity:.5}
 .log.rolling{min-height:66px}
+.log li{display:none} .log li.on{display:grid}
+.log.open li,.log.open.rolling li{display:grid;animation:none}
+.logt{display:block;margin:6px auto 0;width:44px;height:28px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:14px;line-height:1;cursor:pointer}
+.logt[aria-expanded=true]{color:var(--accent);border-color:var(--accent)}
 .log.rolling li{display:none}
 .log.rolling li.on{display:grid;animation:rise .5s ease}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
@@ -639,7 +647,7 @@ function renderRec(){
   h+='<div class="modes" role="group" aria-label="등급">'+['A','B','C'].map(function(g){ return '<button data-recg="'+g+'" aria-pressed="'+(RECG===g)+'">'+g+'등급 '+items.filter(function(y){ return y.grade===g; }).length+'</button>'; }).join('')+'</div><p class="hint" style="margin:0 0 8px">'+GTXT[RECG]+'</p>';
   var list=items.filter(function(y){ return y.grade===RECG && picks.indexOf(y)<0; });
   h+= list.length ? list.slice(0,12).map(function(y){ return recCard(y, have); }).join('') : '<p class="hint">이 등급에는 지금 종목이 없어요.</p>';
-  var tr=(REC.track||[]).filter(function(t){ return !t.closed; });
+  var tr=(REC.track||[]).filter(function(t){ return !t.closed && t.verdict!=='drop' && t.verdict!=='moved'; });
   if (tr.length){
     h+='<h3 class="rt">추천 종목 추적</h3><table class="sc trk"><tbody>'+tr.map(function(t){ var v={add:'t-buy',drop:'t-trim',watch:'t-wait'}[t.verdict]||'t-wait';
       return '<tr><th><b>'+esc(t.name)+'</b><i>'+esc(t.code)+' · '+ymd(t.added).slice(5).replace('-','/')+' 추천 · '+t.days+'일째</i></th><td class="'+cls(t.ret)+'">'+pc(t.ret)+'<i>S&amp;P '+pc(t.mret)+'</i></td></tr><tr class="tv"><td colspan="2" class="'+v+'">'+esc(t.vtext)+'</td></tr>'; }).join('')+'</tbody></table>';
