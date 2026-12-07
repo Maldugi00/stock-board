@@ -64,13 +64,6 @@
       "mode": "trend"
     },
     {
-      "code": "028050",
-      "name": "삼성E&A",
-      "type": "stock",
-      "group": "watch",
-      "mode": "trend"
-    },
-    {
       "code": "068270",
       "name": "셀트리온",
       "type": "stock",
