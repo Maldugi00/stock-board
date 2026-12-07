@@ -10,6 +10,10 @@ on:
         description: "가짜 시세로 시험 (1=시험)"
         required: false
         default: "0"
+      check:
+        description: "실제 연결만 점검 (1=점검, 기록 안 함)"
+        required: false
+        default: "0"
   schedule:                       # 시각은 UTC
     - cron: "13 0 * * 1-5"        # 평일 09:13 KST
     - cron: "38 0 * * 1-5"        # 평일 09:38 KST (예비)
@@ -43,6 +47,7 @@ jobs:
           DATA_DIR: data
           DANTA_DIR: danta_out
           DANTA_FAKE: ${{ inputs.fake == '1' && '1' || '0' }}
+          DANTA_CHECK: ${{ inputs.check == '1' && '1' || '0' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$DANTA_FAKE" = "1" ]; then export DANTA_DIR=danta_fake; rm -rf danta_fake; mkdir -p danta_fake; fi

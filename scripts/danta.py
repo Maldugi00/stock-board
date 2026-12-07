@@ -504,7 +504,25 @@ def new_state():
                       "top_n": TOP_N, "hours": "10:00~11:30"}}
 
 
+def check():
+    """실제 연결 점검만 한다 (기록·매매 없음)."""
+    f = RealFeed()
+    q = f.quote("005930")
+    print("현재가 005930:", "OK" if q else "실패", (q or {}).get("price"), "VWAP", (q or {}).get("vwap"))
+    bars = f.opening_bars("005930")
+    print("오늘 09시대 1분봉:", len(bars), "개", bars[:1], bars[-1:])
+    pool = f.scan_pool()
+    print("시가총액 상위 후보 풀:", len(pool), "개", [p["name"] for p in pool[:5]])
+    if pool:
+        t0 = time.time()
+        got = [f.quote(p["code"]) for p in pool[:10]]
+        print("후보 10개 현재가:", sum(1 for g in got if g), "개 성공,", round(time.time() - t0, 1), "초")
+    print("조회 오류:", f.errors())
+
+
 def main():
+    if os.environ.get("DANTA_CHECK") == "1":
+        return check()
     os.makedirs(OUT, exist_ok=True)
     state = load("state.json", None) or new_state()
     today = CLOCK.now().strftime("%Y-%m-%d")
