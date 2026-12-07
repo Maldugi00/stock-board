@@ -6,5 +6,6 @@
 - `scripts/collect.py` — 한국투자증권 Open API에서 시세·뉴스 제목·전문가 의견을 받아 `data` 가지에 저장
 - `config/stocks.json` — 받아올 종목과 섹터 목록
 - `.github/workflows/collect.yml` — 평일 장중 10분마다 수집 실행
+- `danta.html`, `scripts/danta.py`, `.github/workflows/danta.yml` — 단타 실험 (실제 시세 · 가상 1,000만원, 평일 10:00~11:30, 기록은 `danta` 가지)
 
 신호는 일봉 기준 규칙의 계산 결과이며 수익을 보장하지 않습니다.
