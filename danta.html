@@ -165,7 +165,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <div class="node" data-s="wait"><b>대기</b><span class="c" id="f-wait">—</span><div>09:45 시작</div></div>
         <div class="node" data-s="scan"><b>후보</b><span class="c" id="f-scan">0</span><div>종목</div></div>
         <div class="node" data-s="box"><b>박스</b><span class="c" id="f-box">0</span><div>계산</div></div>
-        <div class="node" data-s="trade"><b>매매</b><span class="c" id="f-pos">0/3</span><div>보유</div></div>
+        <div class="node" data-s="trade"><b>매매</b><span class="c" id="f-pos">0/5</span><div>보유</div></div>
         <div class="node" data-s="done"><b>기록</b><span class="c" id="f-tr">0</span><div>매매 수</div></div>
       </div>
       <div class="flow-line" id="fline"><i></i></div>
@@ -219,7 +219,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   <section aria-labelledby="h-miss">
     <div class="sec-head"><h2 id="h-miss">놓친 신호</h2><span class="eyebrow" id="miss-n"></span></div>
     <div class="panel"><div id="miss-sum"></div><div style="overflow-x:auto"><table class="tbl" id="miss"></table></div>
-      <p class="read" style="--c:var(--teal)">조건은 채웠지만 3자리가 꽉 차서(B는 레버리지 제한 포함) 못 산 매수를, 샀다면 어땠을지 같은 팔기 규칙으로 따라간 결과예요. 장부에는 넣지 않아요. 이 숫자가 계속 크게 플러스면 자리 수(3개)가 적다는 뜻이에요.</p></div>
+      <p class="read" style="--c:var(--teal)">조건은 채웠지만 5자리가 꽉 차서(B는 레버리지 제한 포함) 못 산 매수를, 샀다면 어땠을지 같은 팔기 규칙으로 따라간 결과예요. 장부에는 넣지 않아요. 이 숫자가 계속 크게 플러스면 자리 수(5개)가 적다는 뜻이에요.</p></div>
   </section>
 
   <section aria-labelledby="h-rep">
@@ -237,7 +237,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <ul>
         <li>돈은 가상(시작 1,000만원), 시세는 한국투자증권 실제 시세예요. 주문은 넣지 않아요.</li>
         <li>후보: 내 종목·관심 종목 + 시가총액 상위 200개 중 09:45 기준 거래대금 상위 6개 (상승률 0.5~15%, 2,000원 이상).</li>
-        <li>사기: 박스 고가 돌파(그 위 1.5% 안쪽) · VWAP 위 · 직전보다 상승. 동시에 최대 3종목, 종목당 하루 2번, 11:15 이후 새로 안 삼.</li>
+        <li>사기: 박스 고가 돌파(그 위 1.5% 안쪽) · VWAP 위 · 직전보다 상승. 동시에 최대 5종목(한 종목에 자산의 1/5 · 12/8 첫날만 3종목·1/3), 종목당 하루 2번, 11:15 이후 새로 안 삼.</li>
         <li>팔기: -1% 손절 · +1.5% 익절 · +1% 넘은 뒤 +0.2%로 되돌면 본전 지키기 · VWAP 아래 · 11:30.</li>
         <li>하루: 시작 자산 대비 +2%면 모두 팔고 끝, -2%면 모두 팔고 끝.</li>
         <li>비용: 수수료 사고팔 때 각 0.015%, 매도 거래세 0.20%(ETF 면제), 체결은 1호가 불리하게.</li>
@@ -321,7 +321,7 @@ function renderFlow(L, running){
   $('f-wait').textContent = t ? (L.updated || '').slice(11, 16) : '—';
   $('f-scan').textContent = t ? (L.cands || []).length : 0;
   $('f-box').textContent = t ? (L.cands || []).filter(function(c){ return c.orh; }).length : 0;
-  $('f-pos').textContent = (t ? (L.positions || []).length : 0) + '/3';
+  $('f-pos').textContent = (t ? (L.positions || []).length : 0) + '/5';
   $('f-tr').textContent = t ? (L.trades || []).length : 0;
   $('fline').classList.toggle('stop', !running);
   $('upd').textContent = L ? '갱신 ' + (L.updated || '').slice(5, 16) : '';

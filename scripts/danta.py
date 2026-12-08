@@ -9,7 +9,7 @@
 
 A 계좌 규칙 (실험 기간 동안 바꾸지 않는다)
   사기:  현재가가 오전 박스 고가를 넘고(돌파), 그 위 1.5% 안쪽이며, 오늘 평균 체결가(VWAP) 위,
-         직전 확인 때보다 올랐을 때. 11:15 이후 새로 사지 않는다. 동시에 최대 3종목, 한 종목에 하루 2번까지.
+         직전 확인 때보다 올랐을 때. 11:15 이후 새로 사지 않는다. 동시에 최대 5종목(한 종목에 자산의 1/5, 12/8 하루만 3종목·1/3), 한 종목에 하루 2번까지.
   팔기:  -1% 손절 / +1.5% 익절 / +1% 넘었다가 +0.2%로 되돌면 본전 지키기 / VWAP 아래 / 11:30
   하루:  시작 자산 대비 +2% 또는 -2%면 전부 팔고 끝.
 B 계좌 = A 규칙 + 아래 4가지 (2026-12-09부터, 같은 시세로 나란히)
@@ -56,10 +56,10 @@ FLAG_SEC = 300            # 실시간일 때도 상한가·VI·정지 여부는 
 
 RULES = {
     "A": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
-          "day_target": 0.02, "day_limit": -0.02, "max_pos": 3, "last_buy": "1115",
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1115",
           "time_stop": None, "protect": None, "lev_max": None, "rank": False},
     "B": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
-          "day_target": 0.02, "day_limit": -0.02, "max_pos": 3, "last_buy": "1100",
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1100",
           "time_stop": [25, 0.005], "protect": [0.012, 0.006], "lev_max": 1, "rank": True},
 }
 
@@ -830,7 +830,8 @@ def main():
     state.setdefault("b_days", [])
     state.setdefault("b_equity", START_CASH)
     state.setdefault("b_began", None)
-    state["rules_b"] = RULES["B"]
+    state["rules"], state["rules_b"] = RULES["A"], RULES["B"]
+    state["rule_changes"] = [{"from": "2026-12-09", "what": "A·B 동시 보유 3종목 → 5종목 (한 종목 자산 1/3 → 1/5)"}]
     today = CLOCK.now().strftime("%Y-%m-%d")
     if any(d["date"] == today for d in state["days"]):
         print("오늘은 이미 끝났어요.")
