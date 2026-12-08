@@ -157,7 +157,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
     <div class="sec-head"><h2 id="h-flow">운영 흐름</h2><span class="eyebrow" id="upd"></span></div>
     <div class="panel">
       <div class="flow" id="flow">
-        <div class="node" data-s="wait"><b>대기</b><span class="c" id="f-wait">—</span><div>09:52 시작</div></div>
+        <div class="node" data-s="wait"><b>대기</b><span class="c" id="f-wait">—</span><div>09:45 시작</div></div>
         <div class="node" data-s="scan"><b>후보</b><span class="c" id="f-scan">0</span><div>종목</div></div>
         <div class="node" data-s="box"><b>박스</b><span class="c" id="f-box">0</span><div>계산</div></div>
         <div class="node" data-s="trade"><b>매매</b><span class="c" id="f-pos">0/3</span><div>보유</div></div>
@@ -165,7 +165,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       </div>
       <div class="flow-line" id="fline"><i></i></div>
       <div class="beat"><span id="beat-l"></span><span id="beat-r"></span></div>
-      <p class="read" style="--c:var(--accent)" id="flow-read">작업이 09:52에 깨어나 후보를 고르고, 10:00에 오전 박스(09:00~09:59 고가·저가)를 잡은 뒤, 11:30까지 15초 남짓마다 시세를 보며 사고팝니다. 화면은 1~5분쯤 늦게 따라올 수 있어요.</p>
+      <p class="read" style="--c:var(--accent)" id="flow-read">작업이 09:45에 깨어나 후보를 고르고, 10:00에 오전 박스(09:00~09:59 고가·저가)를 잡은 뒤, 11:30까지 15초 남짓마다 시세를 보며 사고팝니다. 화면은 1~5분쯤 늦게 따라올 수 있어요.</p>
     </div>
   </section>
 
@@ -210,7 +210,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <summary id="h-rule">매매 규칙 보기</summary>
       <ul>
         <li>돈은 가상(시작 1,000만원), 시세는 한국투자증권 실제 시세예요. 주문은 넣지 않아요.</li>
-        <li>후보: 내 종목·관심 종목 + 시가총액 상위 200개 중 09:52 기준 거래대금 상위 6개 (상승률 0.5~15%, 2,000원 이상).</li>
+        <li>후보: 내 종목·관심 종목 + 시가총액 상위 200개 중 09:45 기준 거래대금 상위 6개 (상승률 0.5~15%, 2,000원 이상).</li>
         <li>사기: 박스 고가 돌파(그 위 1.5% 안쪽) · VWAP 위 · 직전보다 상승. 동시에 최대 3종목, 종목당 하루 2번, 11:15 이후 새로 안 삼.</li>
         <li>팔기: -1% 손절 · +1.5% 익절 · +1% 넘은 뒤 +0.2%로 되돌면 본전 지키기 · VWAP 아래 · 11:30.</li>
         <li>하루: 시작 자산 대비 +2%면 모두 팔고 끝, -2%면 모두 팔고 끝.</li>
@@ -344,7 +344,7 @@ function renderPos(L){
 function stCls(s){ return s === '보유' ? 'hold' : s === '조건 충족' ? 'ready' : (s === '제외' || s === '오늘 끝' || s === '쉬는 중') ? 'off' : 'wait'; }
 function renderCands(L){
   var C = L ? L.cands || [] : [];
-  if (!C.length){ $('cands').innerHTML = '<li class="empty">09:52에 후보를 골라요.</li>'; return; }
+  if (!C.length){ $('cands').innerHTML = '<li class="empty">09:45에 후보를 골라요.</li>'; return; }
   var rank = {'보유':0, '조건 충족':1, '돌파 대기':2, '너무 오름':3, '보류':4, '매도 완료':5, '쉬는 중':6, '오늘 끝':7, '제외':8};
   C = C.slice().sort(function(a, b){ return (rank[a.state] == null ? 9 : rank[a.state]) - (rank[b.state] == null ? 9 : rank[b.state]); });
   $('cands').innerHTML = C.map(function(c){
