@@ -55,6 +55,12 @@
       "type": "stock",
       "group": "watch",
       "mode": "trend"
+    },
+    {
+      "code": "064400",
+      "name": "LG씨엔에스",
+      "type": "stock",
+      "group": "watch"
     }
   ],
   "sector_market": {
