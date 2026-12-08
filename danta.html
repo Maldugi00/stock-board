@@ -446,7 +446,7 @@ function showDay(date){
     if (n){
       h += '<div class="note"><b>Claude 분석</b><div style="margin-top:4px">' + esc(n.headline) + '</div>' +
         (n.points && n.points.length ? '<ul>' + n.points.map(function(p){ return '<li><b style="color:#cfd6df;font-size:13px">' + esc(p.t) + '</b> ' + esc(p.b) + '</li>'; }).join('') + '</ul>' : '') +
-        (n.next ? '<div style="margin-top:6px;font-size:12.5px;color:var(--muted)">다음에 볼 것: ' + esc(n.next) + '</div>' : '') + '</div>';
+        (n.next ? '<div style="margin-top:6px;font-size:12.5px;color:var(--muted)">다음에 볼 것: ' + esc(n.next) + '</div>' : '') + (n.usage ? '<div style="margin-top:4px;font-size:12px;color:var(--muted)">토큰: ' + esc(n.usage) + '</div>' : '') + '</div>';
     } else {
       h += '<div class="note"><b>Claude 분석</b><div style="margin-top:4px;color:var(--muted)">정오쯤 분석 보고가 붙어요.</div></div>';
     }
