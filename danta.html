@@ -208,11 +208,12 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <div class="num"><div class="k">A · 처음 규칙 그대로</div><div class="v" id="a-r">—</div><div class="s flat" id="a-s"></div></div>
         <div class="num"><div class="k">B · 개선 규칙</div><div class="v" id="b-r">—</div><div class="s flat" id="b-s"></div></div>
       </div>
+      <div id="regime" style="font-size:13px;margin-bottom:8px"></div>
       <div id="abcurve"></div>
       <div class="legend"><span><i style="background:var(--ink)"></i>A 오늘</span><span><i style="background:var(--amber)"></i>B 오늘</span></div>
       <div id="ab-cum" style="margin-top:10px"></div>
       <details style="margin-top:10px"><summary>B 계좌 보유·매매 보기</summary><div id="b-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="b-tr"></table></div></details>
-      <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요.</p>
+      <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 10:00 매매 직전 코스피·코스닥이 둘 다 +1% 이상이고 시가 위면 하루 목표를 +3~5%로 올리고, 하나라도 -1% 이하이고 시가 아래면 그날은 매매하지 않아요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요.</p>
     </div>
   </section>
 
@@ -243,6 +244,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <li>비용: 수수료 사고팔 때 각 0.015%, 매도 거래세 0.20%(ETF 면제), 체결은 1호가 불리하게.</li>
         <li>기간: 첫 운영일부터 21거래일. A 규칙은 기간 중 바꾸지 않아요.</li>
         <li>B 계좌(12/9부터): A 규칙 + 시간 손절 25분/+0.5% · 신규 매수 11:00까지 · 하루 수익 지키기 +1.2%→+0.6% · 레버리지 ETF 1개 · 동시 신호는 거래대금 큰 종목 먼저.</li>
+        <li>B 장세 판단(12/9부터): 10:00에 코스피·코스닥 모두 +1.0% 이상·시가 위 → 하루 목표 +3%, +1.5% 이상 → +4%, +2.0% 이상 → +5% / 둘 중 하나라도 -1.0% 이하·시가 아래 → 그날 B는 매매 안 함(신호는 놓친 신호로 기록).</li>
         <li>놓친 신호: 자리 때문에 못 산 매수를 가상으로 따라가 기록 (장부 미반영).</li>
         <li>시세: 10:00부터 실시간 체결가(웹소켓, 3초 간격 판단), 끊기면 조회 방식(15초)으로 자동 전환.</li>
       </ul>
@@ -474,6 +476,8 @@ function renderAB(L, S){
   var ad = (S.days || []), bd = (S.b_days || []);
   $('ab-n').textContent = 'B ' + bd.length + '일 / A ' + ad.length + '일';
   function put(id, r){ $(id).textContent = r == null ? '—' : sgn(r) + '%'; $(id).className = 'v ' + (r == null ? 'flat' : cls(r)); }
+  var rg = L && L.regime;
+  $('regime').innerHTML = rg ? '오늘 장세 <b class="' + (rg.label === '강한 상승' ? 'up' : rg.label === '강한 하락' ? 'down' : '') + '">' + esc(rg.label) + '</b>' + (rg.text ? ' <span style="color:var(--muted)">(' + esc(rg.text) + ')</span>' : '') + ' → ' + (rg.b_skip ? 'B는 오늘 쉬어요' : 'B 하루 목표 +' + Math.round(rg.b_target * 100) + '%') : '';
   if (L){
     put('a-r', L.ret); $('a-s').textContent = '오늘 · 매매 ' + (L.trades || []).length + '번 · ' + (L.status || '');
     put('b-r', b ? b.ret : null); $('b-s').textContent = b ? '오늘 · 매매 ' + (b.trades || []).length + '번 · ' + (b.status || '') : '다음 운영부터 시작';
