@@ -61,6 +61,12 @@
       "name": "LG씨엔에스",
       "type": "stock",
       "group": "watch"
+    },
+    {
+      "code": "326030",
+      "name": "SK바이오팜",
+      "type": "stock",
+      "group": "watch"
     }
   ],
   "sector_market": {
