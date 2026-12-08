@@ -55,12 +55,6 @@
       "type": "stock",
       "group": "watch",
       "mode": "trend"
-    },
-    {
-      "code": "068270",
-      "name": "셀트리온",
-      "type": "stock",
-      "group": "watch"
     }
   ],
   "sector_market": {
