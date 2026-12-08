@@ -2,28 +2,33 @@
 """단타 실험 — 실제 시세로 판단하고, 돈만 가상(시작 1,000만원)으로 매매한다.
 
 하루 흐름 (한국 시각)
-  09:45  후보 고르기: 내 종목·관심 종목 + 시가총액 상위 200개 중 오늘 거래대금 상위 6개
+  09:45  후보 고르기: 내 종목·관심 종목 + 후보 풀(어제 미리 줄여 둔 60개, 없으면 시가총액 상위 200개) 중 거래대금 상위 6개
   10:00  09:00~09:59 1분봉으로 '오전 박스'(고가·저가)를 잡는다
-  10:00~11:30  15초 남짓마다 현재가를 보고 아래 규칙으로 가상 매매
-  11:30  남은 보유는 전부 판다 → 하루 결과를 기록한다
+  10:00~11:30  실시간 시세(웹소켓, 몇 초 간격)로 A·B 두 계좌가 각자 규칙대로 가상 매매
+  11:30  남은 보유는 전부 판다 → 하루 결과 기록 → 내일 후보 풀 60개를 미리 골라 둔다
 
-매매 규칙 (한 번 정하면 실험 기간 동안 바꾸지 않는다)
+A 계좌 규칙 (실험 기간 동안 바꾸지 않는다)
   사기:  현재가가 오전 박스 고가를 넘고(돌파), 그 위 1.5% 안쪽이며, 오늘 평균 체결가(VWAP) 위,
          직전 확인 때보다 올랐을 때. 11:15 이후 새로 사지 않는다. 동시에 최대 3종목, 한 종목에 하루 2번까지.
-  팔기:  산 값 대비 -1% (손절) / +1.5% (익절) / +1% 넘었다가 +0.2%로 되돌아오면 (본전 지키기) /
-         VWAP 아래로 내려가면 / 11:30
-  하루 목표: 오늘 시작 자산 대비 +2% 되면 전부 팔고 그날 매매 끝. -2% 되면 마찬가지로 끝.
-  비용: 수수료 사고팔 때 각 0.015%, 팔 때 거래세 0.20%(ETF 면제), 체결은 불리하게 1호가 밀린 값.
+  팔기:  -1% 손절 / +1.5% 익절 / +1% 넘었다가 +0.2%로 되돌면 본전 지키기 / VWAP 아래 / 11:30
+  하루:  시작 자산 대비 +2% 또는 -2%면 전부 팔고 끝.
+B 계좌 = A 규칙 + 아래 4가지 (2026-12-09부터, 같은 시세로 나란히)
+  시간 손절(산 뒤 25분 안에 +0.5%를 못 넘기면 매도) / 신규 매수 11:00까지 /
+  하루 수익 지키기(+1.2%를 찍은 뒤 +0.6%까지 밀리면 마감) / 레버리지 ETF는 한 번에 1개 /
+  여러 종목이 같은 순간 조건을 채우면 거래대금이 큰 종목부터
+놓친 신호: 두 계좌 모두, 조건은 채웠지만 자리(또는 레버리지 제한) 때문에 못 산 매수를
+  '샀다면'으로 가상 추적해서 같은 팔기 규칙으로 결과를 남긴다(장부에는 넣지 않는다).
+비용: 수수료 사고팔 때 각 0.015%, 팔 때 거래세 0.20%(ETF 면제), 체결은 불리하게 1호가 밀린 값.
 
-- 조회 API만 쓴다. 주문·계좌 API는 부르지 않는다. 키·토큰은 출력하지 않는다.
-- DANTA_FAKE=1 이면 가짜 시세와 빠른 시계로 하루를 돌려 본다(시험용).
+- 조회 API와 실시간 시세만 쓴다. 주문·계좌 API는 부르지 않는다. 키·토큰은 출력하지 않는다.
+- DANTA_FAKE=1 이면 가짜 시세와 빠른 시계로 하루를 돌려 본다(시험용). DANTA_CHECK=1 은 연결 점검만.
 """
 import json
-import math
 import os
 import random
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -39,21 +44,24 @@ START_CASH = 10_000_000
 PLANNED_DAYS = 21
 FEE = 0.00015
 TAX = 0.0020
-MAX_POS = 3
-MAX_ENTRY_PER_CODE = 2
 TOP_N = 6
 SCAN_N = 200
-STOP = 0.010
-TAKE = 0.015
-TRAIL_ON = 0.010
-TRAIL_KEEP = 0.002
-CHASE = 0.015
-DAY_TARGET = 0.02
-DAY_LIMIT = -0.02
-COOLDOWN = 600            # 손절한 종목은 10분 쉬었다 본다(초)
-T_SCAN, T_OPEN, T_LAST_BUY, T_CLOSE, T_END = "0945", "1000", "1115", "1129", "1130"
-TICK_SEC = 15
+POOL_N = 60
+MAX_ENTRY_PER_CODE = 2
+COOLDOWN = 600            # 손절·VWAP 이탈한 종목은 10분 쉬었다 본다(초)
+T_SCAN, T_OPEN, T_CLOSE, T_END = "0945", "1000", "1129", "1130"
+TICK_WS, TICK_REST = 3, 15
 PUSH_SEC = 60
+FLAG_SEC = 300            # 실시간일 때도 상한가·VI·정지 여부는 5분마다 조회로 확인
+
+RULES = {
+    "A": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 3, "last_buy": "1115",
+          "time_stop": None, "protect": None, "lev_max": None, "rank": False},
+    "B": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 3, "last_buy": "1100",
+          "time_stop": [25, 0.005], "protect": [0.012, 0.006], "lev_max": 1, "rank": True},
+}
 
 
 # ───────────────────────── 시계 ─────────────────────────
@@ -61,7 +69,7 @@ class Clock:
     """진짜 시계. 가짜 모드에서는 sleep 할 때 시각만 앞으로 민다."""
 
     def __init__(self):
-        self.fake_now = datetime.now(KST).replace(hour=9, minute=55, second=0, microsecond=0) if FAKE else None
+        self.fake_now = datetime.now(KST).replace(hour=9, minute=44, second=0, microsecond=0) if FAKE else None
 
     def now(self):
         return self.fake_now if FAKE else datetime.now(KST)
@@ -89,6 +97,11 @@ def ts():
     return CLOCK.now().strftime("%H:%M:%S")
 
 
+def minutes_between(t1, t2):
+    a, b = [int(x[:2]) * 60 + int(x[3:5]) + int(x[6:8]) / 60 for x in (t1, t2)]
+    return b - a
+
+
 # ───────────────────────── 파일 ─────────────────────────
 def load(path, default):
     try:
@@ -111,7 +124,7 @@ _last_push = [0.0]
 
 
 def push(force=False):
-    """danta 가지에 최신 한 벌을 올린다. (GitHub Actions 안에서만)"""
+    """기록 가지(danta)에 최신 한 벌을 올린다. (GitHub Actions 안에서만)"""
     tok, repo = os.environ.get("GH_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if not tok or not repo:
         return
@@ -137,6 +150,103 @@ def tick_size(price, etf=False):
     return 1000
 
 
+class Live:
+    """한투 실시간 체결가(H0STCNT0)를 웹소켓으로 받아 종목별 최신값을 들고 있는다. 실패하면 조용히 꺼진다."""
+    WS = {"모의투자": "ws://ops.koreainvestment.com:31000", "실전": "ws://ops.koreainvestment.com:21000"}
+
+    def __init__(self, c, tok):
+        self.c, self.tok = c, tok
+        self.data, self.lock = {}, threading.Lock()
+        self.state, self.reason, self.msgs = "꺼짐", "", 0
+        self.codes = []
+
+    def approval(self):
+        st, js = self.c.http("POST", self.tok["base"] + "/oauth2/Approval", {"content-type": "application/json; charset=utf-8"},
+                             {"grant_type": "client_credentials", "appkey": self.c.APP_KEY, "secretkey": self.c.APP_SECRET})
+        key = js.get("approval_key") if isinstance(js, dict) else None
+        if not key:
+            self.reason = f"접속키 발급 실패 HTTP {st}"
+        return key
+
+    def start(self, codes):
+        self.codes = list(dict.fromkeys(codes))[:40]
+        try:
+            import websockets  # noqa: F401
+        except ImportError:
+            self.reason = "websockets 패키지 없음"
+            return False
+        key = self.approval()
+        if not key:
+            return False
+        print(f"::add-mask::{key}")
+        self.state = "연결 중"
+        threading.Thread(target=self._run, args=(key,), daemon=True).start()
+        for _ in range(30):
+            if self.state in ("연결됨", "꺼짐"):
+                break
+            time.sleep(0.5)
+        return self.state == "연결됨"
+
+    def _run(self, key):
+        import asyncio
+        import websockets
+
+        async def go():
+            url = self.WS.get(self.tok.get("label"), self.WS["모의투자"])
+            for attempt in range(20):
+                try:
+                    async with websockets.connect(url, ping_interval=None, max_size=None, open_timeout=15) as ws:
+                        for code in self.codes:
+                            await ws.send(json.dumps({"header": {"approval_key": key, "custtype": "P", "tr_type": "1", "content-type": "utf-8"},
+                                                      "body": {"input": {"tr_id": "H0STCNT0", "tr_key": code}}}))
+                            await asyncio.sleep(0.2)
+                        self.state = "연결됨"
+                        async for raw in ws:
+                            if isinstance(raw, bytes):
+                                raw = raw.decode("utf-8", "replace")
+                            if raw[:1] in "01":
+                                self._tick(raw)
+                            elif "PINGPONG" in raw:
+                                await ws.send(raw)
+                            elif '"rt_cd":"1"' in raw.replace(" ", ""):
+                                self.reason = raw[:160]
+                except Exception as e:
+                    self.reason = f"{type(e).__name__}: {str(e)[:120]}"
+                    self.state = "재연결"
+                    await asyncio.sleep(min(30, 2 + attempt * 3))
+            self.state = "꺼짐"
+
+        asyncio.run(go())
+
+    def _tick(self, raw):
+        parts = raw.split("|", 3)
+        if len(parts) < 4 or parts[1] != "H0STCNT0":
+            return
+        f = parts[3].split("^")
+        try:
+            n = max(1, int(parts[2]))
+        except ValueError:
+            n = 1
+        width = len(f) // n if n else len(f)
+        for i in range(n):
+            r = f[i * width:(i + 1) * width]
+            if len(r) < 15:
+                continue
+            try:
+                q = {"price": int(r[2]), "pct": float(r[5]), "vwap": float(r[6]), "open": int(r[7]), "high": int(r[8]),
+                     "low": int(r[9]), "vol": int(r[13]), "value": int(r[14]), "at": time.time()}
+            except ValueError:
+                continue
+            with self.lock:
+                self.data[r[0]] = q
+            self.msgs += 1
+
+    def get(self, code, max_age=30):
+        with self.lock:
+            q = self.data.get(code)
+        return dict(q) if q and time.time() - q["at"] <= max_age else None
+
+
 class RealFeed:
     def __init__(self):
         import collect as c
@@ -145,9 +255,13 @@ class RealFeed:
         if not t:
             raise SystemExit("토큰을 받지 못했어요.")
         self.k = c.Kis(t)
+        self.tok = t
         self.today = CLOCK.now().strftime("%Y%m%d")
+        self.live = None
+        self.flags = {}       # code → (조회 시각, 조회 결과)
+        self.ws_hits = self.rest_hits = 0
 
-    def quote(self, code):
+    def rest(self, code):
         c = self.c
         js = self.k.get(c.Q + "inquire-price", "FHKST01010100", {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}, f"현재가 {code}")
         o = (js or {}).get("output") or {}
@@ -155,11 +269,35 @@ class RealFeed:
             return None
         vol, val = c.num(o.get("acml_vol"), int), c.num(o.get("acml_tr_pbmn"), int)
         price = c.num(o.get("stck_prpr"), int)
-        return {"price": price, "pct": c.num(o.get("prdy_ctrt")), "open": c.num(o.get("stck_oprc"), int),
-                "high": c.num(o.get("stck_hgpr"), int), "low": c.num(o.get("stck_lwpr"), int), "vol": vol, "value": val,
-                "vwap": round(val / vol, 1) if vol else price, "upper": c.num(o.get("stck_mxpr"), int),
-                "vi": str(o.get("vi_cls_code") or "N") not in ("N", "", "0"), "halt": str(o.get("temp_stop_yn") or "N") == "Y",
-                "name": o.get("hts_kor_isnm") or ""}
+        q = {"price": price, "pct": c.num(o.get("prdy_ctrt")), "open": c.num(o.get("stck_oprc"), int),
+             "high": c.num(o.get("stck_hgpr"), int), "low": c.num(o.get("stck_lwpr"), int), "vol": vol, "value": val,
+             "vwap": round(val / vol, 1) if vol else price, "upper": c.num(o.get("stck_mxpr"), int),
+             "vi": str(o.get("vi_cls_code") or "N") not in ("N", "", "0"), "halt": str(o.get("temp_stop_yn") or "N") == "Y",
+             "name": o.get("hts_kor_isnm") or ""}
+        self.flags[code] = (time.time(), q)
+        return q
+
+    def start_live(self, codes):
+        self.live = Live(self.c, self.tok)
+        ok = self.live.start(codes)
+        print("실시간 시세:", "연결됨" if ok else f"안 됨 ({self.live.reason})")
+        return ok
+
+    def live_ok(self):
+        return bool(self.live and self.live.state == "연결됨")
+
+    def quote(self, code):
+        q = self.live.get(code) if self.live_ok() else None
+        if not q:
+            self.rest_hits += 1
+            return self.rest(code)
+        self.ws_hits += 1
+        at, fl = self.flags.get(code, (0, None))
+        if not fl or time.time() - at > FLAG_SEC:
+            fl = self.rest(code) or fl or {}
+        for k in ("upper", "vi", "halt", "name"):
+            q[k] = fl.get(k) if fl else None
+        return q
 
     def opening_bars(self, code):
         """오늘 09:00~09:59 1분봉 [hhmm, 시, 고, 저, 종, 량]"""
@@ -175,7 +313,7 @@ class RealFeed:
                         have[b[0]] = b
         return [have[h] for h in sorted(have)]
 
-    def scan_pool(self):
+    def master_pool(self):
         """시가총액 상위 보통주 (관리·정지·스팩·우선주 제외)"""
         try:
             import screen
@@ -186,8 +324,20 @@ class RealFeed:
         keep.sort(key=lambda r: -r["cap"])
         return [{"code": r["code"], "name": r["name"], "etf": False} for r in keep[:SCAN_N]]
 
+    def scan_pool(self):
+        pool = load("pool.json", None)
+        if pool and pool.get("codes"):
+            print(f"후보 풀: {pool['date']}에 골라 둔 {len(pool['codes'])}개")
+            return [dict(p, etf=False) for p in pool["codes"]], f"{pool['date']} 거래대금 상위 {len(pool['codes'])}개"
+        return self.master_pool(), f"시가총액 상위 {SCAN_N}개"
+
     def errors(self):
         return self.k.errors[-5:]
+
+    def stats(self):
+        lv = self.live
+        return {"feed": "실시간" if self.live_ok() else "조회", "ws_state": lv.state if lv else "안 씀", "ws_reason": (lv.reason if lv else "")[:160],
+                "ws_msgs": lv.msgs if lv else 0, "ws_hits": self.ws_hits, "rest_hits": self.rest_hits, "api_calls": self.k.calls}
 
 
 class FakeFeed:
@@ -196,6 +346,7 @@ class FakeFeed:
     def __init__(self):
         random.seed(int(os.environ.get("DANTA_SEED", "7")))
         self.st = {}
+        self.calls = 0
 
     def _s(self, code):
         if code not in self.st:
@@ -218,9 +369,10 @@ class FakeFeed:
         s["last_t"] = hhmm_now
 
     def quote(self, code):
+        self.calls += 1
         s = self._s(code)
         self._advance(code, int(CLOCK.hm()))
-        s["p"] *= 1 + random.gauss(s["drift"] / 4, 0.0006)
+        s["p"] *= 1 + random.gauss(s["drift"] / 4, 0.0005)
         p = int(s["p"])
         return {"price": p, "pct": round((p / s["prev"] - 1) * 100, 2), "open": s["prev"], "high": int(max(s["hi"], p)),
                 "low": int(min(s["lo"], p)), "vol": s["vol"], "value": int(s["val"]), "vwap": round(s["val"] / max(1, s["vol"]), 1),
@@ -228,8 +380,7 @@ class FakeFeed:
 
     def opening_bars(self, code):
         s = self._s(code)
-        base = s["prev"]
-        out, p = [], base
+        out, p = [], s["prev"]
         for m in range(60):
             o = p
             p = p * (1 + s["drift"] * 4 + random.gauss(0, 0.002))
@@ -237,14 +388,26 @@ class FakeFeed:
         s["p"] = p
         return out
 
-    def scan_pool(self):
+    def master_pool(self):
         return [{"code": f"9{i:05d}", "name": f"가짜종목{i}", "etf": False} for i in range(30)]
+
+    def scan_pool(self):
+        return self.master_pool(), "가짜 종목 30개"
+
+    def start_live(self, codes):
+        return False
+
+    def live_ok(self):
+        return False
 
     def errors(self):
         return []
 
+    def stats(self):
+        return {"feed": "가짜", "ws_state": "안 씀", "ws_reason": "", "ws_msgs": 0, "ws_hits": 0, "rest_hits": self.calls, "api_calls": self.calls}
 
-# ───────────────────────── 장부 ─────────────────────────
+
+# ───────────────────────── 계산 ─────────────────────────
 def buy_fill(price, etf):
     return price + tick_size(price, etf)
 
@@ -258,60 +421,302 @@ def sell_net(px, qty, etf):
     return gross - gross * FEE - (0 if etf else gross * TAX)
 
 
+def net_ret(buy, sell, etf):
+    """1주 기준, 비용을 모두 뺀 수익률"""
+    return sell_net(sell, 1, etf) / (buy * (1 + FEE)) - 1
+
+
+def is_lev(cd):
+    return bool(cd.get("etf")) and "레버리지" in (cd.get("name") or "")
+
+
+# ───────────────────────── 계좌 ─────────────────────────
+class Book:
+    """한 계좌(A 또는 B)의 장부와 규칙."""
+
+    def __init__(self, name, rules, start_equity, day):
+        self.name, self.r, self.day = name, rules, day
+        self.start_equity = start_equity
+        self.cash = start_equity
+        self.pos, self.trades = {}, []
+        self.entries, self.cool = {}, {}
+        self.ghosts, self.ghost_done = {}, []
+        self.ghost_entries = {}
+        self.active = True
+        self.status, self.reason_end = "운영 중", ""
+        self.peak_ret = 0.0
+        self.curve = []
+
+    def log(self, kind, code, text):
+        self.day.log(kind, code, text, self.name)
+
+    def equity(self):
+        e = self.cash
+        for code, p in self.pos.items():
+            px = self.day.cands[code].get("price") or p["entry"]
+            e += sell_net(sell_fill(px, p["etf"]), p["qty"], p["etf"])
+        return e
+
+    def ret(self):
+        return self.equity() / self.start_equity - 1
+
+    # 팔기 규칙 (보유·놓친 신호 공통)
+    def exit_reason(self, p, cd):
+        r, px = self.r, cd["price"]
+        p["peak"] = max(p["peak"], px)
+        g = px / p["entry"] - 1
+        if g <= -r["stop"]:
+            return f"손절 (산 값 대비 {g*100:+.2f}%)"
+        if g >= r["take"]:
+            return f"익절 (산 값 대비 {g*100:+.2f}%)"
+        if p["peak"] / p["entry"] - 1 >= r["trail_on"] and g <= r["trail_keep"]:
+            return f"본전 지키기 (최고 {(p['peak']/p['entry']-1)*100:+.2f}%까지 갔다가 되돌림)"
+        if cd.get("vwap") and px < cd["vwap"] * 0.998:
+            return f"VWAP {cd['vwap']:,.0f}원 아래로 내려감"
+        ts_rule = r.get("time_stop")
+        if ts_rule and minutes_between(p["t"], ts()) >= ts_rule[0] and p["peak"] / p["entry"] - 1 < ts_rule[1]:
+            return f"시간 손절 ({ts_rule[0]}분 동안 +{ts_rule[1]*100:.1f}%를 못 넘김)"
+        return None
+
+    def sell(self, code, why):
+        p, cd = self.pos[code], self.day.cands[code]
+        fill = sell_fill(cd["price"], p["etf"])
+        got = sell_net(fill, p["qty"], p["etf"])
+        pnl = got - p["cost"]
+        self.cash += got
+        self.trades.append({"code": code, "name": cd["name"], "qty": p["qty"], "buy_t": p["t"], "buy": p["entry"], "sell_t": ts(),
+                            "sell": fill, "pnl": round(pnl), "ret": round(pnl / p["cost"] * 100, 2), "why": why, "buy_why": p["why"]})
+        del self.pos[code]
+        if self.name == "A":
+            cd["state"] = "매도 완료"
+        if "손절" in why or "VWAP" in why:
+            self.cool[code] = CLOCK.now().timestamp() + COOLDOWN
+        self.log("매도", code, f"{p['qty']}주 {fill:,}원 · {why} · 손익 {pnl:+,.0f}원")
+
+    def manage(self):
+        for code in list(self.pos):
+            why = self.exit_reason(self.pos[code], self.day.cands[code])
+            if why:
+                self.sell(code, why)
+        for code in list(self.ghosts):
+            g, cd = self.ghosts[code], self.day.cands[code]
+            why = self.exit_reason(g, cd)
+            if why:
+                self.close_ghost(code, why)
+
+    def close_ghost(self, code, why):
+        g, cd = self.ghosts.pop(code), self.day.cands[code]
+        fill = sell_fill(cd["price"], g["etf"])
+        nr = net_ret(g["entry"], fill, g["etf"])
+        size = self.start_equity / self.r["max_pos"]
+        self.ghost_done.append({"code": code, "name": cd["name"], "buy_t": g["t"], "buy": g["entry"], "sell_t": ts(), "sell": fill,
+                                "ret": round(nr * 100, 2), "pnl": round(size * nr), "why": why, "blocked": g["blocked"]})
+        self.log("놓침", code, f"못 산 매수였다면 {fill:,}원에 {why} → {nr*100:+.2f}% (자산 1/{self.r['max_pos']} 기준 {size*nr:+,.0f}원)")
+
+    def eligible(self, code):
+        """규칙상 지금 사도 되는가. (자리·레버리지 제한은 빼고 본다) → (참/거짓, 상태, 메모)"""
+        r, cd = self.r, self.day.cands[code]
+        if not self.active or cd.get("state") == "제외" or "orh" not in cd or code in self.pos:
+            return False, None, None
+        px, orh = cd.get("price"), cd["orh"]
+        prev = self.day.last_px.get(code)
+        if not px:
+            return False, None, None
+        if self.entries.get(code, 0) >= MAX_ENTRY_PER_CODE:
+            return False, "오늘 끝", "하루 2번 매매함"
+        if CLOCK.now().timestamp() < self.cool.get(code, 0):
+            return False, "쉬는 중", "손절 뒤 10분 대기"
+        if cd.get("vi") or cd.get("halt"):
+            return False, "보류", "변동성 완화장치·정지"
+        if px <= orh:
+            return False, "돌파 대기", f"박스 고가까지 {(orh/px-1)*100:.2f}%"
+        if px > orh * (1 + r["chase"]):
+            return False, "너무 오름", f"박스 고가보다 {(px/orh-1)*100:.1f}% 위"
+        if px <= (cd.get("vwap") or 0):
+            return False, "보류", "VWAP 아래"
+        if cd.get("upper") and px >= cd["upper"] * 0.95:
+            return False, "보류", "상한가 근처"
+        if prev is None or px <= prev:
+            return False, "조건 충족", "오름세 확인 기다림"
+        if CLOCK.hm() >= r["last_buy"]:
+            return False, "조건 충족", f"{r['last_buy'][:2]}:{r['last_buy'][2:]} 이후 신규 매수 안 함"
+        return True, "조건 충족", ""
+
+    def blocked_by(self, code):
+        r, cd = self.r, self.day.cands[code]
+        if len(self.pos) >= r["max_pos"]:
+            return "자리 없음"
+        if r.get("lev_max") and is_lev(cd) and sum(1 for c in self.pos if is_lev(self.day.cands[c])) >= r["lev_max"]:
+            return "레버리지 ETF 1개 제한"
+        return None
+
+    def buy(self, code):
+        cd = self.day.cands[code]
+        px, orh, prev = cd["price"], cd["orh"], self.day.last_px.get(code)
+        fill = buy_fill(px, cd["etf"])
+        budget = min(self.cash, self.start_equity / self.r["max_pos"])
+        qty = int(budget // (fill * (1 + FEE)))
+        if qty < 1:
+            return False
+        cost = fill * qty * (1 + FEE)
+        self.cash -= cost
+        why = f"박스 고가 {orh:,}원 돌파 · VWAP {cd['vwap']:,.0f}원 위 · 직전 {prev:,}→{px:,}원 상승"
+        self.pos[code] = {"qty": qty, "entry": fill, "cost": cost, "peak": fill, "t": ts(), "name": cd["name"], "etf": cd["etf"], "why": why}
+        self.entries[code] = self.entries.get(code, 0) + 1
+        self.log("매수", code, f"{qty}주 {fill:,}원 ({cost:,.0f}원) · {why}")
+        return True
+
+    def ghost(self, code, blocked):
+        cd = self.day.cands[code]
+        if code in self.ghosts or self.ghost_entries.get(code, 0) >= MAX_ENTRY_PER_CODE:
+            return
+        fill = buy_fill(cd["price"], cd["etf"])
+        self.ghosts[code] = {"entry": fill, "peak": fill, "t": ts(), "etf": cd["etf"], "blocked": blocked}
+        self.ghost_entries[code] = self.ghost_entries.get(code, 0) + 1
+        self.log("놓침", code, f"조건은 채웠지만 {blocked} → 못 산 매수로 {fill:,}원부터 가상 추적")
+
+    def enter(self):
+        ok = []
+        for code in self.day.cands:
+            e, st, note = self.eligible(code)
+            if self.name == "A" and st is not None:
+                cd = self.day.cands[code]
+                if code not in self.pos:
+                    cd["state"], cd["note"] = st, note
+            if e:
+                ok.append(code)
+        if self.r.get("rank"):
+            ok.sort(key=lambda c: -(self.day.cands[c].get("value") or 0))
+        for code in ok:
+            blocked = self.blocked_by(code)
+            if blocked:
+                self.ghost(code, blocked)
+            elif self.buy(code) and self.name == "A":
+                self.day.cands[code]["state"], self.day.cands[code]["note"] = "보유", ""
+
+    def check_day(self):
+        r, x = self.r, self.ret()
+        self.peak_ret = max(self.peak_ret, x)
+        if x >= r["day_target"]:
+            return "목표 달성", "하루 목표 +2% 도달"
+        if x <= r["day_limit"]:
+            return "손실 한도", "하루 손실 한도 -2% 도달"
+        pr = r.get("protect")
+        if pr and self.peak_ret >= pr[0] and x <= pr[1]:
+            return "수익 지키기", f"하루 +{self.peak_ret*100:.2f}%까지 갔다가 +{pr[1]*100:.1f}%로 밀림"
+        return None
+
+    def stop(self, status, why):
+        for code in list(self.pos):
+            self.sell(code, why)
+        self.active = False
+        self.status = status
+        self.reason_end = f"{ts()} {why} → 매매를 끝냈어요"
+        self.log("마감", None, self.reason_end)
+
+    def step(self):
+        if not self.active:
+            for code in list(self.ghosts):
+                g = self.ghosts[code]
+                why = self.exit_reason(g, self.day.cands[code])
+                if why:
+                    self.close_ghost(code, why)
+            return
+        self.manage()
+        end = self.check_day()
+        if end:
+            self.stop(*end)
+            return
+        self.enter()
+
+    def mark_curve(self):
+        hm = CLOCK.now().strftime("%H:%M")
+        eq = round(self.equity())
+        if not self.curve or self.curve[-1][0] != hm:
+            self.curve.append([hm, eq])
+        else:
+            self.curve[-1][1] = eq
+
+    def close(self):
+        if self.active:
+            for code in list(self.pos):
+                self.sell(code, "11:30 운영 시간 끝")
+            self.active = False
+            self.status = "마감"
+            self.reason_end = f"11:30 운영 시간이 끝나 남은 보유를 정리했어요 (오늘 {self.ret()*100:+.2f}%)"
+            self.log("마감", None, self.reason_end)
+        for code in list(self.ghosts):
+            self.close_ghost(code, "11:30 운영 시간 끝")
+        self.mark_curve()
+
+    def positions_view(self):
+        out = []
+        for code, p in self.pos.items():
+            px = self.day.cands[code].get("price") or p["entry"]
+            out.append({"code": code, "name": p["name"], "qty": p["qty"], "entry": p["entry"], "price": px, "t": p["t"],
+                        "ret": round((px / p["entry"] - 1) * 100, 2), "stop": round(p["entry"] * (1 - self.r["stop"])),
+                        "take": round(p["entry"] * (1 + self.r["take"])), "peak": p["peak"], "why": p["why"]})
+        return out
+
+    def ghost_view(self):
+        open_ = []
+        for code, g in self.ghosts.items():
+            px = self.day.cands[code].get("price") or g["entry"]
+            open_.append({"code": code, "name": self.day.cands[code]["name"], "t": g["t"], "buy": g["entry"], "price": px,
+                          "ret": round((px / g["entry"] - 1) * 100, 2), "blocked": g["blocked"]})
+        done = self.ghost_done
+        return {"open": open_, "done": done, "n": len(done) + len(open_), "wins": sum(1 for d in done if d["ret"] > 0),
+                "pnl": sum(d["pnl"] for d in done)}
+
+    def report(self, n):
+        end = round(self.equity())
+        wins = [t for t in self.trades if t["pnl"] > 0]
+        cost = sum(t["buy"] * t["qty"] * FEE + t["sell"] * t["qty"] * FEE +
+                   (0 if self.day.cands.get(t["code"], {}).get("etf") else t["sell"] * t["qty"] * TAX) for t in self.trades)
+        gv = self.ghost_view()
+        return {"date": self.day.date, "n": n, "start": round(self.start_equity), "end": end, "pnl": end - round(self.start_equity),
+                "pct": round((end / self.start_equity - 1) * 100, 2), "trades": len(self.trades), "wins": len(wins), "cost": round(cost),
+                "status": self.status, "why": self.reason_end, "peak_pct": round(self.peak_ret * 100, 2),
+                "missed": gv["n"], "missed_wins": gv["wins"], "missed_pnl": gv["pnl"],
+                "best": max(self.trades, key=lambda t: t["pnl"], default=None), "worst": min(self.trades, key=lambda t: t["pnl"], default=None)}
+
+
+# ───────────────────────── 하루 ─────────────────────────
 class Day:
     def __init__(self, feed, state):
         self.feed = feed
         self.state = state
         self.date = CLOCK.now().strftime("%Y-%m-%d")
-        self.start_equity = state["equity"]
-        self.cash = state["equity"]
-        self.pos = {}           # code → {qty, entry, cost, peak, t, name, etf}
-        self.trades = []        # 끝난 매매
-        self.events = []        # 판단 기록 (최신이 뒤)
-        self.curve = []         # [hh:mm, 자산]
-        self.cands = {}         # code → 후보 정보
-        self.entries = {}       # code → 오늘 산 횟수
-        self.cool = {}          # code → 다시 볼 수 있는 시각(epoch)
-        self.last_px = {}
-        self.status = "준비"
-        self.stage = "scan"
-        self.reason_end = ""
-        self.ticks = 0
+        self.cands, self.last_px = {}, {}
+        self.events = []
+        self.status, self.stage = "준비", "scan"
+        self.ticks, self.t_first = 0, None
+        self.A = Book("A", RULES["A"], state["equity"], self)
+        self.B = Book("B", RULES["B"], state.get("b_equity", START_CASH), self)
+        self.pool_note = ""
 
-    # 기록
-    def log(self, kind, code, text):
+    def log(self, kind, code, text, who="A"):
         name = self.cands.get(code, {}).get("name", code) if code else ""
-        self.events.append({"t": ts(), "k": kind, "code": code, "name": name, "msg": text})
-        self.events = self.events[-300:]
-        print(f"[{ts()}] {kind} {name} {text}")
+        self.events.append({"t": ts(), "k": kind, "s": who, "code": code, "name": name, "msg": text})
+        self.events = self.events[-500:]
+        print(f"[{ts()}] {who} {kind} {name} {text}")
 
-    def equity(self):
-        """현금 + 보유 종목을 지금 팔았을 때 받을 돈"""
-        e = self.cash
-        for code, p in self.pos.items():
-            px = self.cands[code].get("price") or p["entry"]
-            e += sell_net(sell_fill(px, p["etf"]), p["qty"], p["etf"])
-        return e
-
-    def day_ret(self):
-        return self.equity() / self.start_equity - 1
-
-    # 후보
     def pick(self):
         cfg = json.load(open(CONFIG, encoding="utf-8"))
         base = [{"code": s["code"], "name": s["name"], "etf": s.get("type") == "etf", "src": "내 종목" if s["group"] == "mine" else "관심"}
                 for s in cfg.get("stocks", []) if s.get("group") in ("mine", "watch")]
         mine = {b["code"] for b in base}
-        self.stage = "scan"
-        self.status = "후보 고르는 중"
+        self.stage, self.status = "scan", "후보 고르는 중"
         self.write()
-        pool = [p for p in self.feed.scan_pool() if p["code"] not in mine]
+        push(force=True)
+        pool, self.pool_note = self.feed.scan_pool()
+        pool = [p for p in pool if p["code"] not in mine]
         scored = []
         for p in pool:
             q = self.feed.quote(p["code"])
-            if not q or q["halt"]:
+            if not q or q.get("halt"):
                 continue
-            if q["price"] < 2000 or not (0.5 <= q["pct"] <= 15):
+            if q["price"] < 2000 or not (0.5 <= (q["pct"] or 0) <= 15):
                 continue
             scored.append((q["value"], p, q))
         scored.sort(key=lambda x: -x[0])
@@ -319,7 +724,7 @@ class Day:
         for c in base + top:
             self.cands[c["code"]] = dict(c, state="대기", note="")
         self.log("후보", None, f"내 종목·관심 {len(base)}개 + 거래대금 상위 {len(top)}개 = {len(self.cands)}개를 지켜봅니다 "
-                               f"(시가총액 상위 {len(pool)}개 중 상승률 0.5~15%·2,000원 이상에서 골랐어요)")
+                               f"({self.pool_note} 중 상승률 0.5~15%·2,000원 이상에서 골랐어요)")
 
     def opening_box(self):
         self.stage = "box"
@@ -332,191 +737,88 @@ class Day:
                 cd["orl"] = min(b[3] for b in bars)
                 cd["state"] = "돌파 대기"
             else:
-                cd["state"] = "제외"
-                cd["note"] = "오전 분봉 부족"
+                cd["state"], cd["note"] = "제외", "오전 분봉 부족"
         return live_any
 
-    # 판단
     def refresh(self):
         for code, cd in self.cands.items():
             q = self.feed.quote(code)
             if not q:
                 continue
-            cd.update(price=q["price"], pct=q["pct"], vwap=q["vwap"], upper=q["upper"], vi=q["vi"], halt=q["halt"])
+            cd.update(price=q["price"], pct=q["pct"], vwap=q["vwap"], value=q.get("value"),
+                      upper=q.get("upper") or cd.get("upper"), vi=q.get("vi"), halt=q.get("halt"))
             if not cd.get("name") and q.get("name"):
                 cd["name"] = q["name"]
 
-    def try_exit(self, code, force_reason=None):
-        p, cd = self.pos[code], self.cands[code]
-        px = cd["price"]
-        p["peak"] = max(p["peak"], px)
-        r = px / p["entry"] - 1
-        why = force_reason
-        if not why:
-            if r <= -STOP:
-                why = f"손절 (산 값 대비 {r*100:+.2f}%)"
-            elif r >= TAKE:
-                why = f"익절 (산 값 대비 {r*100:+.2f}%)"
-            elif p["peak"] / p["entry"] - 1 >= TRAIL_ON and r <= TRAIL_KEEP:
-                why = f"본전 지키기 (최고 {(p['peak']/p['entry']-1)*100:+.2f}%까지 갔다가 되돌림)"
-            elif px < cd["vwap"] * 0.998:
-                why = f"VWAP {cd['vwap']:,.0f}원 아래로 내려감"
-        if not why:
-            return
-        fill = sell_fill(px, p["etf"])
-        got = sell_net(fill, p["qty"], p["etf"])
-        pnl = got - p["cost"]
-        self.cash += got
-        self.trades.append({"code": code, "name": cd["name"], "qty": p["qty"], "buy_t": p["t"], "buy": p["entry"], "sell_t": ts(),
-                            "sell": fill, "pnl": round(pnl), "ret": round(pnl / p["cost"] * 100, 2), "why": why, "buy_why": p["why"]})
-        del self.pos[code]
-        cd["state"] = "매도 완료"
-        if "손절" in why or "VWAP" in why:
-            self.cool[code] = CLOCK.now().timestamp() + COOLDOWN
-        self.log("매도", code, f"{p['qty']}주 {fill:,}원 · {why} · 손익 {pnl:+,.0f}원")
-
-    def try_entry(self, code):
-        cd = self.cands[code]
-        if cd.get("state") == "제외" or "orh" not in cd or code in self.pos:
-            return
-        px, orh = cd.get("price"), cd["orh"]
-        prev = self.last_px.get(code)
-        if not px:
-            return
-        if self.entries.get(code, 0) >= MAX_ENTRY_PER_CODE:
-            cd["state"], cd["note"] = "오늘 끝", "하루 2번 매매함"
-            return
-        if CLOCK.now().timestamp() < self.cool.get(code, 0):
-            cd["state"], cd["note"] = "쉬는 중", "손절 뒤 10분 대기"
-            return
-        if cd.get("vi") or cd.get("halt"):
-            cd["state"], cd["note"] = "보류", "변동성 완화장치·정지"
-            return
-        if px <= orh:
-            cd["state"], cd["note"] = "돌파 대기", f"박스 고가까지 {(orh/px-1)*100:.2f}%"
-            return
-        if px > orh * (1 + CHASE):
-            cd["state"], cd["note"] = "너무 오름", f"박스 고가보다 {(px/orh-1)*100:.1f}% 위"
-            return
-        if px <= cd["vwap"]:
-            cd["state"], cd["note"] = "보류", "VWAP 아래"
-            return
-        if cd.get("upper") and px >= cd["upper"] * 0.95:
-            cd["state"], cd["note"] = "보류", "상한가 근처"
-            return
-        if prev is None or px <= prev:
-            cd["state"], cd["note"] = "조건 충족", "오름세 확인 기다림"
-            return
-        if len(self.pos) >= MAX_POS or CLOCK.hm() >= T_LAST_BUY:
-            cd["state"], cd["note"] = "조건 충족", "자리 없음" if len(self.pos) >= MAX_POS else "11:15 이후 신규 매수 안 함"
-            return
-        fill = buy_fill(px, cd["etf"])
-        budget = min(self.cash, self.start_equity / MAX_POS)
-        qty = int(budget // (fill * (1 + FEE)))
-        if qty < 1:
-            cd["note"] = "현금 부족"
-            return
-        cost = fill * qty * (1 + FEE)
-        self.cash -= cost
-        why = f"박스 고가 {orh:,}원 돌파 · VWAP {cd['vwap']:,.0f}원 위 · 직전 {prev:,}→{px:,}원 상승"
-        self.pos[code] = {"qty": qty, "entry": fill, "cost": cost, "peak": fill, "t": ts(), "name": cd["name"], "etf": cd["etf"], "why": why}
-        self.entries[code] = self.entries.get(code, 0) + 1
-        cd["state"], cd["note"] = "보유", ""
-        self.log("매수", code, f"{qty}주 {fill:,}원 ({cost:,.0f}원) · {why}")
-
-    def close_all(self, why):
-        for code in list(self.pos):
-            self.try_exit(code, force_reason=why)
-
     def step(self):
         self.ticks += 1
+        self.t_first = self.t_first or ts()
         self.refresh()
         self.stage = "manage"
-        for code in list(self.pos):
-            self.try_exit(code)
-        r = self.day_ret()
-        if r >= DAY_TARGET:
-            self.close_all("하루 목표 +2% 도달")
-            self.finish("목표 달성", f"{ts()} 하루 목표 +2%에 도달해 매매를 끝냈어요")
-            return False
-        if r <= DAY_LIMIT:
-            self.close_all("하루 손실 한도 -2% 도달")
-            self.finish("손실 한도", f"{ts()} 하루 손실 한도 -2%에 닿아 매매를 끝냈어요")
-            return False
-        self.stage = "entry"
-        for code in self.cands:
-            self.try_entry(code)
+        self.A.step()
+        self.B.step()
         for code, cd in self.cands.items():
             if cd.get("price"):
                 self.last_px[code] = cd["price"]
-        hm = CLOCK.now().strftime("%H:%M")
-        if not self.curve or self.curve[-1][0] != hm:
-            self.curve.append([hm, round(self.equity())])
-        else:
-            self.curve[-1][1] = round(self.equity())
-        return True
+        self.A.mark_curve()
+        self.B.mark_curve()
+        self.stage = "entry" if self.A.active else "manage"
+        if not self.A.active:
+            self.status = self.A.status
 
-    # 마감
-    def finish(self, status, why):
-        self.status = status
-        self.stage = "done"
-        self.reason_end = why
-        hm = CLOCK.now().strftime("%H:%M")
-        eq = round(self.equity())
-        if not self.curve or self.curve[-1][0] != hm:
-            self.curve.append([hm, eq])
-        else:
-            self.curve[-1][1] = eq
-        self.log("마감", None, why)
-
-    def report(self):
-        end = round(self.equity())
-        wins = [t for t in self.trades if t["pnl"] > 0]
-        cost = sum(t["buy"] * t["qty"] * FEE + t["sell"] * t["qty"] * FEE + (0 if self.cands.get(t["code"], {}).get("etf") else t["sell"] * t["qty"] * TAX)
-                   for t in self.trades)
-        return {"date": self.date, "n": len(self.state["days"]) + 1, "start": round(self.start_equity), "end": end,
-                "pnl": end - round(self.start_equity), "pct": round((end / self.start_equity - 1) * 100, 2),
-                "trades": len(self.trades), "wins": len(wins), "cost": round(cost), "status": self.status, "why": self.reason_end,
-                "best": max(self.trades, key=lambda t: t["pnl"], default=None), "worst": min(self.trades, key=lambda t: t["pnl"], default=None)}
+    def tick_avg(self):
+        if not self.t_first or self.ticks < 2:
+            return None
+        return round(minutes_between(self.t_first, ts()) * 60 / (self.ticks - 1), 1)
 
     def write(self):
-        pos = []
-        for code, p in self.pos.items():
-            px = self.cands[code].get("price") or p["entry"]
-            pos.append({"code": code, "name": p["name"], "qty": p["qty"], "entry": p["entry"], "price": px, "t": p["t"],
-                        "ret": round((px / p["entry"] - 1) * 100, 2), "stop": round(p["entry"] * (1 - STOP)),
-                        "take": round(p["entry"] * (1 + TAKE)), "peak": p["peak"], "why": p["why"]})
-        save("live.json", {"date": self.date, "updated": CLOCK.now().strftime("%Y-%m-%d %H:%M:%S"), "fake": FAKE,
-                           "status": self.status, "stage": self.stage, "ticks": self.ticks,
-                           "start": round(self.start_equity), "equity": round(self.equity()), "cash": round(self.cash),
-                           "ret": round(self.day_ret() * 100, 3), "positions": pos, "curve": self.curve,
-                           "cands": [dict(code=k, **{x: v.get(x) for x in ("name", "src", "etf", "price", "pct", "vwap", "orh", "orl", "state", "note")})
-                                     for k, v in self.cands.items()],
-                           "trades": self.trades, "events": self.events[-120:], "day_n": len(self.state["days"]) + 1,
-                           "planned": PLANNED_DAYS, "errors": self.feed.errors()})
+        A, B = self.A, self.B
+        save("live.json", {
+            "date": self.date, "updated": CLOCK.now().strftime("%Y-%m-%d %H:%M:%S"), "fake": FAKE,
+            "status": self.status, "stage": self.stage, "ticks": self.ticks, "tick_avg": self.tick_avg(), "pool": self.pool_note,
+            "start": round(A.start_equity), "equity": round(A.equity()), "cash": round(A.cash), "ret": round(A.ret() * 100, 3),
+            "positions": A.positions_view(), "curve": A.curve, "trades": A.trades, "ghosts": A.ghost_view(),
+            "b": {"status": B.status if not B.active else "운영 중", "start": round(B.start_equity), "equity": round(B.equity()),
+                  "cash": round(B.cash), "ret": round(B.ret() * 100, 3), "positions": B.positions_view(), "curve": B.curve,
+                  "trades": B.trades, "ghosts": B.ghost_view(), "why": B.reason_end},
+            "cands": [dict(code=k, **{x: v.get(x) for x in ("name", "src", "etf", "price", "pct", "vwap", "orh", "orl", "state", "note")})
+                      for k, v in self.cands.items()],
+            "events": self.events[-160:], "day_n": len(self.state["days"]) + 1, "b_day_n": len(self.state.get("b_days", [])) + 1,
+            "planned": PLANNED_DAYS, "errors": self.feed.errors(), "feed": self.feed.stats()})
+
+
+# ───────────────────────── 내일 후보 풀 ─────────────────────────
+def build_pool(feed):
+    """11:30 뒤: 시가총액 상위 200개를 오늘 거래대금 순으로 줄여 내일 아침 후보 풀(60개)로 둔다."""
+    rows = []
+    for p in feed.master_pool():
+        q = feed.rest(p["code"]) if hasattr(feed, "rest") else feed.quote(p["code"])
+        if q and q.get("value") and not q.get("halt") and (q.get("price") or 0) >= 2000:
+            rows.append((q["value"], p))
+    rows.sort(key=lambda x: -x[0])
+    pool = {"date": CLOCK.now().strftime("%Y-%m-%d"), "codes": [{"code": p["code"], "name": p["name"]} for v, p in rows[:POOL_N]]}
+    if pool["codes"]:
+        save("pool.json", pool)
+        print(f"내일 후보 풀 {len(pool['codes'])}개 저장")
 
 
 # ───────────────────────── 실행 ─────────────────────────
 def new_state():
-    return {"start_cash": START_CASH, "equity": START_CASH, "planned": PLANNED_DAYS, "began": None, "days": [],
-            "rules": {"stop": STOP, "take": TAKE, "trail_on": TRAIL_ON, "trail_keep": TRAIL_KEEP, "chase": CHASE,
-                      "day_target": DAY_TARGET, "day_limit": DAY_LIMIT, "max_pos": MAX_POS, "fee": FEE, "tax": TAX,
-                      "top_n": TOP_N, "hours": "10:00~11:30"}}
+    return {"start_cash": START_CASH, "equity": START_CASH, "planned": PLANNED_DAYS, "began": None, "days": [], "rules": RULES["A"]}
 
 
 def check():
     """실제 연결 점검만 한다 (기록·매매 없음)."""
     f = RealFeed()
-    q = f.quote("005930")
+    q = f.rest("005930")
     print("현재가 005930:", "OK" if q else "실패", (q or {}).get("price"), "VWAP", (q or {}).get("vwap"))
-    bars = f.opening_bars("005930")
-    print("오늘 09시대 1분봉:", len(bars), "개", bars[:1], bars[-1:])
-    pool = f.scan_pool()
-    print("시가총액 상위 후보 풀:", len(pool), "개", [p["name"] for p in pool[:5]])
-    if pool:
-        t0 = time.time()
-        got = [f.quote(p["code"]) for p in pool[:10]]
-        print("후보 10개 현재가:", sum(1 for g in got if g), "개 성공,", round(time.time() - t0, 1), "초")
+    codes = ["005930", "000660", "122630", "005380"]
+    ok = f.start_live(codes)
+    if ok:
+        time.sleep(20)
+        for c in codes:
+            print("실시간", c, f.live.get(c, max_age=60))
+    print("실시간 상태:", f.stats())
     print("조회 오류:", f.errors())
 
 
@@ -525,6 +827,10 @@ def main():
         return check()
     os.makedirs(OUT, exist_ok=True)
     state = load("state.json", None) or new_state()
+    state.setdefault("b_days", [])
+    state.setdefault("b_equity", START_CASH)
+    state.setdefault("b_began", None)
+    state["rules_b"] = RULES["B"]
     today = CLOCK.now().strftime("%Y-%m-%d")
     if any(d["date"] == today for d in state["days"]):
         print("오늘은 이미 끝났어요.")
@@ -541,8 +847,7 @@ def main():
 
     feed = FakeFeed() if FAKE else RealFeed()
     day = Day(feed, state)
-    day.status = "대기"
-    day.stage = "wait"
+    day.status, day.stage = "대기", "wait"
     day.write()
     push(force=True)
 
@@ -554,8 +859,7 @@ def main():
     CLOCK.until(T_OPEN)
     day.status = "오전 박스 계산"
     if not day.opening_box():
-        day.status = "휴장"
-        day.stage = "done"
+        day.status, day.stage = "휴장", "done"
         day.log("휴장", None, "오늘 분봉이 없어 휴장일로 보고 쉬었어요")
         day.write()
         push(force=True)
@@ -563,34 +867,44 @@ def main():
     for code, cd in day.cands.items():
         if "orh" in cd:
             day.log("박스", code, f"09:00~09:59 고가 {cd['orh']:,}원 · 저가 {cd['orl']:,}원")
+    feed.start_live(list(day.cands))
     day.status = "운영 중"
 
-    while True:
-        loop_start = time.time()
-        if CLOCK.hm() >= T_CLOSE:
-            day.refresh()
-            day.close_all("11:30 운영 시간 끝")
-            r = day.day_ret() * 100
-            day.finish("마감", f"11:30 운영 시간이 끝나 남은 보유를 정리했어요 (오늘 {r:+.2f}%)")
-            break
-        if not day.step():
-            break
+    while CLOCK.hm() < T_CLOSE and (day.A.active or day.B.active or day.A.ghosts or day.B.ghosts):
+        t0 = time.time()
+        day.step()
         day.write()
         push()
-        spent = time.time() - loop_start
-        CLOCK.sleep(TICK_SEC if FAKE else max(2, TICK_SEC - spent))
+        tick = TICK_WS if feed.live_ok() else TICK_REST
+        CLOCK.sleep(tick if FAKE else max(1, tick - (time.time() - t0)))
+    if CLOCK.hm() < T_CLOSE:
+        CLOCK.until(T_CLOSE)
+    day.refresh()
+    day.A.close()
+    day.B.close()
+    day.status = day.A.status
+    day.stage = "done"
 
-    rep = day.report()
-    if state["began"] is None:
-        state["began"] = today
-    state["days"].append({k: rep[k] for k in ("date", "n", "start", "end", "pnl", "pct", "trades", "wins", "cost", "status")})
-    state["equity"] = rep["end"]
-    save(f"days/{today}.json", dict(rep, trades_list=day.trades, curve=day.curve, events=day.events,
+    rep = day.A.report(len(state["days"]) + 1)
+    repb = day.B.report(len(state["b_days"]) + 1)
+    state["began"] = state["began"] or today
+    state["b_began"] = state["b_began"] or today
+    keys = ("date", "n", "start", "end", "pnl", "pct", "trades", "wins", "cost", "status", "peak_pct", "missed", "missed_wins", "missed_pnl")
+    state["days"].append({k: rep[k] for k in keys})
+    state["b_days"].append({k: repb[k] for k in keys})
+    state["equity"], state["b_equity"] = rep["end"], repb["end"]
+    save(f"days/{today}.json", dict(rep, trades_list=day.A.trades, curve=day.A.curve, events=day.events, ghosts=day.A.ghost_view(),
+                                     b=dict(repb, trades_list=day.B.trades, curve=day.B.curve, ghosts=day.B.ghost_view()),
+                                     feed=feed.stats(), tick_avg=day.tick_avg(),
                                      cands=[dict(code=k, name=v.get("name"), src=v.get("src"), orh=v.get("orh")) for k, v in day.cands.items()]))
     save("state.json", state)
     day.write()
     push(force=True)
-    print(f"오늘 결과: {rep['pct']:+.2f}% ({rep['pnl']:+,}원), 매매 {rep['trades']}번, 이긴 매매 {rep['wins']}번")
+    print(f"A: {rep['pct']:+.2f}% ({rep['pnl']:+,}원), 매매 {rep['trades']}번 · 놓친 신호 {rep['missed']}번 ({rep['missed_pnl']:+,}원)")
+    print(f"B: {repb['pct']:+.2f}% ({repb['pnl']:+,}원), 매매 {repb['trades']}번 · 놓친 신호 {repb['missed']}번")
+    print("시세:", feed.stats(), "평균 판단 간격(초):", day.tick_avg())
+    build_pool(feed)
+    push(force=True)
 
 
 if __name__ == "__main__":

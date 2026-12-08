@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+      - name: 실시간 시세 패키지
+        run: pip install -q websockets
       - name: 지난 실험 기록과 토큰 불러오기
         run: |
           mkdir -p danta_out data/state
