@@ -108,6 +108,11 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
 .ev li{display:grid;grid-template-columns:62px 40px 1fr;gap:8px;font-size:12.5px;padding:6px 2px;border-bottom:1px solid var(--line)}
 .ev .tm{font-family:var(--font-mono);color:var(--muted)}
 .ev .kd{font-weight:600}
+.ev .kd.g{color:var(--teal)} .ev .tag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:0 5px;margin-right:4px;color:var(--amber)}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ab .num .v{font-size:17px}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ev .kd.b{color:var(--up)} .ev .kd.s{color:var(--down)} .ev .kd.x{color:var(--amber)} .ev .kd.o{color:var(--muted)}
 .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .tbl th{font-weight:500;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
@@ -196,6 +201,27 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
     <div class="panel" style="overflow-x:auto"><table class="tbl" id="tr"></table></div>
   </section>
 
+  <section aria-labelledby="h-ab">
+    <div class="sec-head"><h2 id="h-ab">A·B 계좌 비교</h2><span class="eyebrow" id="ab-n"></span></div>
+    <div class="panel">
+      <div class="ab">
+        <div class="num"><div class="k">A · 처음 규칙 그대로</div><div class="v" id="a-r">—</div><div class="s flat" id="a-s"></div></div>
+        <div class="num"><div class="k">B · 개선 규칙</div><div class="v" id="b-r">—</div><div class="s flat" id="b-s"></div></div>
+      </div>
+      <div id="abcurve"></div>
+      <div class="legend"><span><i style="background:var(--ink)"></i>A 오늘</span><span><i style="background:var(--amber)"></i>B 오늘</span></div>
+      <div id="ab-cum" style="margin-top:10px"></div>
+      <details style="margin-top:10px"><summary>B 계좌 보유·매매 보기</summary><div id="b-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="b-tr"></table></div></details>
+      <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-miss">
+    <div class="sec-head"><h2 id="h-miss">놓친 신호</h2><span class="eyebrow" id="miss-n"></span></div>
+    <div class="panel"><div id="miss-sum"></div><div style="overflow-x:auto"><table class="tbl" id="miss"></table></div>
+      <p class="read" style="--c:var(--teal)">조건은 채웠지만 3자리가 꽉 차서(B는 레버리지 제한 포함) 못 산 매수를, 샀다면 어땠을지 같은 팔기 규칙으로 따라간 결과예요. 장부에는 넣지 않아요. 이 숫자가 계속 크게 플러스면 자리 수(3개)가 적다는 뜻이에요.</p></div>
+  </section>
+
   <section aria-labelledby="h-rep">
     <div class="sec-head"><h2 id="h-rep">일일 보고서</h2><span class="eyebrow" id="rep-n"></span></div>
     <div class="panel">
@@ -215,7 +241,10 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <li>팔기: -1% 손절 · +1.5% 익절 · +1% 넘은 뒤 +0.2%로 되돌면 본전 지키기 · VWAP 아래 · 11:30.</li>
         <li>하루: 시작 자산 대비 +2%면 모두 팔고 끝, -2%면 모두 팔고 끝.</li>
         <li>비용: 수수료 사고팔 때 각 0.015%, 매도 거래세 0.20%(ETF 면제), 체결은 1호가 불리하게.</li>
-        <li>기간: 첫 운영일부터 21거래일. 규칙은 기간 중 바꾸지 않아요.</li>
+        <li>기간: 첫 운영일부터 21거래일. A 규칙은 기간 중 바꾸지 않아요.</li>
+        <li>B 계좌(12/9부터): A 규칙 + 시간 손절 25분/+0.5% · 신규 매수 11:00까지 · 하루 수익 지키기 +1.2%→+0.6% · 레버리지 ETF 1개 · 동시 신호는 거래대금 큰 종목 먼저.</li>
+        <li>놓친 신호: 자리 때문에 못 산 매수를 가상으로 따라가 기록 (장부 미반영).</li>
+        <li>시세: 10:00부터 실시간 체결가(웹소켓, 3초 간격 판단), 끊기면 조회 방식(15초)으로 자동 전환.</li>
       </ul>
     </details>
   </section>
@@ -269,6 +298,8 @@ function render(){
   renderCands(L && isToday(L.date) ? L : null);
   renderEvents(L);
   renderTrades(L && isToday(L.date) ? L : null);
+  renderAB(L && isToday(L.date) ? L : null, S);
+  renderMiss(L && isToday(L.date) ? L : null);
   renderCal(S);
 }
 
@@ -295,7 +326,8 @@ function renderFlow(L, running){
   $('fline').classList.toggle('stop', !running);
   $('upd').textContent = L ? '갱신 ' + (L.updated || '').slice(5, 16) : '';
   $('beat-l').textContent = t ? '판단 ' + (L.ticks || 0) + '회' : '';
-  $('beat-r').textContent = L && L.errors && L.errors.length ? '조회 오류 ' + L.errors.length + '건' : '';
+  var fd = L && L.feed ? L.feed.feed + (L.tick_avg ? ' · 판단 간격 ' + L.tick_avg + '초' : '') : '';
+  $('beat-r').textContent = (L && L.errors && L.errors.length ? '조회 오류 ' + L.errors.length + '건 · ' : '') + fd;
 }
 
 function renderCurve(L){
@@ -357,9 +389,9 @@ function renderCands(L){
 
 function renderEvents(L){
   var E = L ? (L.events || []).slice().reverse() : [];
-  var k = {'매수':'b', '매도':'s', '마감':'x', '휴장':'x'};
+  var k = {'매수':'b', '매도':'s', '마감':'x', '휴장':'x', '놓침':'g'};
   $('ev').innerHTML = E.length ? E.map(function(e){
-    return '<li><span class="tm">' + esc(e.t) + '</span><span class="kd ' + (k[e.k] || 'o') + '">' + esc(e.k) + '</span><span>' + (e.name ? '<b>' + esc(e.name) + '</b> ' : '') + esc(e.msg) + '</span></li>';
+    return '<li><span class="tm">' + esc(e.t) + '</span><span class="kd ' + (k[e.k] || 'o') + '">' + esc(e.k) + '</span><span>' + (e.s === 'B' ? '<span class="tag">B</span>' : '') + (e.name ? '<b>' + esc(e.name) + '</b> ' : '') + esc(e.msg) + '</span></li>';
   }).join('') : '<li class="empty" style="display:block">아직 기록이 없어요.</li>';
 }
 
@@ -418,9 +450,55 @@ function showDay(date){
     } else {
       h += '<div class="note"><b>Claude 분석</b><div style="margin-top:4px;color:var(--muted)">정오쯤 분석 보고가 붙어요.</div></div>';
     }
+    if (d.missed != null) h += '<div style="font-size:12.5px;color:#aab3bf;margin-top:8px">놓친 신호 ' + d.missed + '번 · 샀다면 ' + won(d.missed_pnl) + '원' + (d.tick_avg ? ' · 판단 간격 ' + d.tick_avg + '초' : '') + '</div>';
+    if (d.b) h += '<div style="font-size:12.5px;margin-top:4px">B 계좌: <b class="' + cls(d.b.pct) + '">' + sgn(d.b.pct) + '%</b> · 매매 ' + d.b.trades + '번 · ' + esc(d.b.status) + '</div>';
     h += '<div style="overflow-x:auto;margin-top:10px"><table class="tbl">' + tradeTable(d.trades_list || []) + '</table></div>';
     $('rep').innerHTML = h;
   });
+}
+
+function miniCurve(series, s0){
+  var W = 520, H = 120, pl = 8, pr = 8, pt = 8, pb = 8, lo = s0 * 0.99, hi = s0 * 1.01;
+  series.forEach(function(c){ (c.pts || []).forEach(function(p){ lo = Math.min(lo, p[1] / c.s * s0); hi = Math.max(hi, p[1] / c.s * s0); }); });
+  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; return pl + Math.max(0, Math.min(90, m)) / 90 * (W - pl - pr); }
+  function ty(v){ return pt + (hi - v) / (hi - lo) * (H - pt - pb); }
+  var g = '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ty(s0) + '" y2="' + ty(s0) + '" stroke="var(--muted)" stroke-dasharray="3 4" opacity=".6"/>';
+  series.forEach(function(c){
+    if (!c.pts || !c.pts.length) return;
+    g += '<path d="' + c.pts.map(function(p, i){ return (i ? 'L' : 'M') + tx(p[0]).toFixed(1) + ' ' + ty(p[1] / c.s * s0).toFixed(1); }).join(' ') + '" fill="none" stroke="' + c.col + '" stroke-width="2"/>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" aria-label="A·B 오늘 수익률 비교">' + g + '</svg>';
+}
+function renderAB(L, S){
+  var b = L && L.b;
+  var ad = (S.days || []), bd = (S.b_days || []);
+  $('ab-n').textContent = 'B ' + bd.length + '일 / A ' + ad.length + '일';
+  function put(id, r){ $(id).textContent = r == null ? '—' : sgn(r) + '%'; $(id).className = 'v ' + (r == null ? 'flat' : cls(r)); }
+  if (L){
+    put('a-r', L.ret); $('a-s').textContent = '오늘 · 매매 ' + (L.trades || []).length + '번 · ' + (L.status || '');
+    put('b-r', b ? b.ret : null); $('b-s').textContent = b ? '오늘 · 매매 ' + (b.trades || []).length + '번 · ' + (b.status || '') : '다음 운영부터 시작';
+    $('abcurve').innerHTML = (L.curve && L.curve.length) ? miniCurve([{pts: L.curve, s: L.start, col: 'var(--ink)'}, {pts: b ? b.curve : [], s: b ? b.start : 1, col: 'var(--amber)'}], 1e7) : '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
+    $('b-pos').innerHTML = b && b.positions && b.positions.length ? b.positions.map(function(p){ return '<div class="mono" style="font-size:12.5px">' + esc(p.name) + ' ' + p.qty + '주 · ' + won(p.entry) + '→' + won(p.price) + ' <span class="' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>'; }).join('') : '<p class="empty">B 보유 없음</p>';
+    $('b-tr').innerHTML = tradeTable(b ? b.trades || [] : []);
+  } else {
+    put('a-r', null); put('b-r', null); $('a-s').textContent = ''; $('b-s').textContent = ''; $('abcurve').innerHTML = '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
+  }
+  if (bd.length){
+    var dates = {}; ad.forEach(function(d){ dates[d.date] = d; });
+    var sa = 1, sb = 1;
+    bd.forEach(function(d){ sb *= 1 + d.pct / 100; if (dates[d.date]) sa *= 1 + dates[d.date].pct / 100; });
+    var bw = bd.filter(function(d){ var a = dates[d.date]; return a && d.pct > a.pct; }).length;
+    $('ab-cum').innerHTML = '<div style="font-size:13px">같은 날짜끼리 누적: A <b class="' + cls(sa - 1) + '">' + sgn((sa - 1) * 100) + '%</b> · B <b class="' + cls(sb - 1) + '">' + sgn((sb - 1) * 100) + '%</b> <span style="color:var(--muted)">(B가 앞선 날 ' + bw + '/' + bd.length + ')</span></div>';
+  } else $('ab-cum').innerHTML = '';
+}
+function renderMiss(L){
+  var g = L && L.ghosts, gb = L && L.b && L.b.ghosts;
+  if (!g){ $('miss-n').textContent = ''; $('miss-sum').innerHTML = '<p class="empty">다음 운영부터 기록돼요.</p>'; $('miss').innerHTML = ''; return; }
+  $('miss-n').textContent = 'A ' + g.n + '번' + (gb ? ' · B ' + gb.n + '번' : '');
+  $('miss-sum').innerHTML = g.n ? '<div style="font-size:13px;margin-bottom:6px">A가 놓친 매수를 모두 샀다면: <b class="' + cls(g.pnl) + '">' + won(g.pnl) + '원</b> (끝난 ' + g.done.length + '번 중 이익 ' + g.wins + '번' + (g.open.length ? ', 추적 중 ' + g.open.length + '번' : '') + ')' + (gb && gb.n ? ' · B 기준 ' + won(gb.pnl) + '원' : '') + '</div>' : '<p class="empty">오늘은 자리 때문에 놓친 매수가 없어요.</p>';
+  var rows = g.done.map(function(d){ return '<tr><td>' + esc(d.name) + '<div style="font-size:11px;color:var(--muted)">' + esc(d.blocked) + ' → ' + esc(d.why) + '</div></td><td class="mono" style="font-size:11.5px">' + d.buy_t.slice(0, 5) + '→' + d.sell_t.slice(0, 5) + '</td><td class="r ' + cls(d.ret) + '">' + sgn(d.ret) + '%<div style="font-size:11px">' + won(d.pnl) + '</div></td></tr>'; })
+    .concat(g.open.map(function(d){ return '<tr><td>' + esc(d.name) + '<div style="font-size:11px;color:var(--muted)">' + esc(d.blocked) + ' · 추적 중</div></td><td class="mono" style="font-size:11.5px">' + d.t.slice(0, 5) + '→</td><td class="r ' + cls(d.ret) + '">' + sgn(d.ret) + '%</td></tr>'; }));
+  $('miss').innerHTML = rows.length ? '<tr><th>종목</th><th>시각</th><th class="r">결과</th></tr>' + rows.join('') : '';
 }
 
 function load(){
