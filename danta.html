@@ -109,8 +109,9 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
 .ev .tm{font-family:var(--font-mono);color:var(--muted)}
 .ev .kd{font-weight:600}
 .ev .kd.g{color:var(--teal)} .ev .tag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:0 5px;margin-right:4px;color:var(--amber)}
-.ab{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ab{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px}
 .ab .num .v{font-size:17px}
+@media (max-width:480px){.ab{gap:5px}.ab .num .v{font-size:15px}.ab .num .s{font-size:11px}}
 .legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:4px}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ev .kd.b{color:var(--up)} .ev .kd.s{color:var(--down)} .ev .kd.x{color:var(--amber)} .ev .kd.o{color:var(--muted)}
@@ -202,18 +203,22 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   </section>
 
   <section aria-labelledby="h-ab">
-    <div class="sec-head"><h2 id="h-ab">A·B 계좌 비교</h2><span class="eyebrow" id="ab-n"></span></div>
+    <div class="sec-head"><h2 id="h-ab">A·B·C 계좌 비교</h2><span class="eyebrow" id="ab-n"></span></div>
     <div class="panel">
       <div class="ab">
-        <div class="num"><div class="k">A · 처음 규칙 그대로</div><div class="v" id="a-r">—</div><div class="s flat" id="a-s"></div></div>
+        <div class="num"><div class="k">A · 처음 규칙</div><div class="v" id="a-r">—</div><div class="s flat" id="a-s"></div></div>
         <div class="num"><div class="k">B · 개선 규칙</div><div class="v" id="b-r">—</div><div class="s flat" id="b-s"></div></div>
+        <div class="num"><div class="k">C · 따로 설계</div><div class="v" id="c-r">—</div><div class="s flat" id="c-s"></div></div>
       </div>
       <div id="regime" style="font-size:13px;margin-bottom:8px"></div>
       <div id="abcurve"></div>
-      <div class="legend"><span><i style="background:var(--ink)"></i>A 오늘</span><span><i style="background:var(--amber)"></i>B 오늘</span></div>
+      <div class="legend"><span><i style="background:var(--ink)"></i>A 오늘</span><span><i style="background:var(--amber)"></i>B 오늘</span><span><i style="background:var(--teal)"></i>C 오늘</span></div>
       <div id="ab-cum" style="margin-top:10px"></div>
-      <details style="margin-top:10px"><summary>B 계좌 보유·매매 보기</summary><div id="b-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="b-tr"></table></div></details>
-      <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 10:00 매매 직전 코스피·코스닥이 둘 다 +1% 이상이고 시가 위면 하루 목표를 +3~5%로 올리고, 하나라도 -1% 이하이고 시가 아래면 그날은 매매하지 않아요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요.</p>
+      <details style="margin-top:10px"><summary>B 계좌 보유·매매 보기</summary><div id="b-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="b-tr"></table></div><div id="b-w2" style="font-size:12.5px;margin-top:6px"></div></details>
+      <details style="margin-top:6px"><summary>C 계좌 보유·매매 보기</summary><div id="c-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="c-tr"></table></div></details>
+      <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 10:00 매매 직전 코스피·코스닥이 둘 다 +1% 이상이고 시가 위면 하루 목표를 +3~5%로 올리고, 하나라도 -1% 이하이고 시가 아래면 그날은 매매하지 않아요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요. 12월 10일부터 B는 그날 이미 산 종목을 처음 산 값보다 높을 때만 다시 사고, 박스 폭·VWAP 거리 조건은 '피했다면 얼마였을지' 기록만 해요(결과에는 반영 안 함).</p>
+      <p class="read" style="--c:var(--teal)">C는 운영 시간(10:00~11:30)만 같고 나머지를 따로 설계한 계좌예요(12월 10일부터). 상승률이 큰 주도주가 박스 고가를 막 뚫을 때만 3종목까지 크게 사고, 고정 익절 없이 +1.5%를 넘으면 최고가에서 0.8% 밀릴 때까지 들고 가요. -1% 손절, +0.8%를 넘었다가 +0.3%로 밀리면 본전 보호, 하루 -1.5%면 마감이에요.</p>
+      <p class="read">약한 하락(12월 10일부터, A·B): 10:00에 코스피·코스닥이 둘 다 마이너스면 그날은 동시 보유 3종목, 박스 고가 위 0.8%까지만 사요(C는 2종목).</p>
     </div>
   </section>
 
@@ -242,9 +247,13 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <li>팔기: -1% 손절 · +1.5% 익절 · +1% 넘은 뒤 +0.2%로 되돌면 본전 지키기 · VWAP 아래 · 11:30.</li>
         <li>하루: 시작 자산 대비 +2%면 모두 팔고 끝, -2%면 모두 팔고 끝.</li>
         <li>비용: 수수료 사고팔 때 각 0.015%, 매도 거래세 0.20%(ETF 면제), 체결은 1호가 불리하게.</li>
-        <li>기간: 첫 운영일부터 21거래일. A 규칙은 기간 중 바꾸지 않아요.</li>
+        <li>기간: 첫 운영일부터 21거래일. A는 12/10부터 약한 하락 규칙만 더했어요.</li>
         <li>B 계좌(12/9부터): A 규칙 + 시간 손절 25분/+0.5% · 신규 매수 11:00까지 · 하루 수익 지키기 +1.2%→+0.6% · 레버리지 ETF 1개 · 동시 신호는 거래대금 큰 종목 먼저.</li>
         <li>B 장세 판단(12/9부터): 10:00에 코스피·코스닥 모두 +1.0% 이상·시가 위 → 하루 목표 +3%, +1.5% 이상 → +4%, +2.0% 이상 → +5% / 둘 중 하나라도 -1.0% 이하·시가 아래 → 그날 B는 매매 안 함(신호는 놓친 신호로 기록).</li>
+        <li>약한 하락(12/10부터, A·B): 10:00에 코스피·코스닥 둘 다 마이너스 → 동시 보유 3종목(크기 1/5 그대로) · 박스 고가 위 0.8%까지만 매수.</li>
+        <li>B 다시 사기(12/10부터): 그날 이미 산 종목은 처음 산 값보다 높을 때만. 박스 폭 8% 초과 · VWAP 2.5% 초과 매수는 표시만 하고 결과에 반영하지 않음.</li>
+        <li>C 계좌(12/10부터, 시간만 같음): 후보에 상승률 2% 이상 거래대금 상위 최대 8개 추가 · 박스 고가 돌파(1% 안쪽) · 상승률 +1% 이상 · 박스 폭 8% 이하 · VWAP 위 3% 안쪽 · 11:00까지 · 동시 3종목(1/3) · 레버리지 ETF 1개 · 다시 사기는 처음 산 값보다 높을 때만.</li>
+        <li>C 팔기: -1% 손절 · +0.8% 넘은 뒤 +0.3%면 본전 보호 · +1.5% 넘은 뒤 최고가에서 0.8% 밀리면 추적 익절 · VWAP 아래 · 20분 안에 +0.4% 못 넘기면 시간 손절 · 하루 -1.5% 마감 · +1.5% 찍고 +0.7%로 밀리면 마감 · 약한 하락 2종목 · 강한 하락 쉼.</li>
         <li>놓친 신호: 자리 때문에 못 산 매수를 가상으로 따라가 기록 (장부 미반영).</li>
         <li>시세: 10:00부터 실시간 체결가(웹소켓, 3초 간격 판단), 끊기면 조회 방식(15초)으로 자동 전환.</li>
       </ul>
@@ -366,7 +375,7 @@ function renderPos(L){
   $('cash').textContent = L ? '현금 ' + won(L.cash) + '원' : '';
   if (!P.length){ $('pos').innerHTML = '<p class="empty">' + (L && L.status === '운영 중' ? '지금은 들고 있는 종목이 없어요. 돌파를 기다리는 중이에요.' : '보유 종목이 없어요.') + '</p>'; return; }
   $('pos').innerHTML = P.map(function(p){
-    var lo = p.stop, hi = p.take, f = function(v){ return Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)); };
+    var lo = p.stop, hi = p.take || Math.round(p.entry * 1.03), f = function(v){ return Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)); };
     return '<div class="pc"><div class="h"><b>' + esc(p.name) + '</b><span class="r ' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>' +
       '<div class="m mono">' + p.qty + '주 · 산 값 ' + won(p.entry) + ' → 지금 ' + won(p.price) + ' · ' + p.t.slice(0, 5) + ' 매수</div>' +
       '<div class="lane"><div class="bg"></div><div class="e" style="left:' + f(p.entry) + '%"></div><div class="p" style="left:' + f(p.price) + '%"></div>' +
@@ -393,7 +402,7 @@ function renderEvents(L){
   var E = L ? (L.events || []).slice().reverse() : [];
   var k = {'매수':'b', '매도':'s', '마감':'x', '휴장':'x', '놓침':'g'};
   $('ev').innerHTML = E.length ? E.map(function(e){
-    return '<li><span class="tm">' + esc(e.t) + '</span><span class="kd ' + (k[e.k] || 'o') + '">' + esc(e.k) + '</span><span>' + (e.s === 'B' ? '<span class="tag">B</span>' : '') + (e.name ? '<b>' + esc(e.name) + '</b> ' : '') + esc(e.msg) + '</span></li>';
+    return '<li><span class="tm">' + esc(e.t) + '</span><span class="kd ' + (k[e.k] || 'o') + '">' + esc(e.k) + '</span><span>' + (e.s === 'B' || e.s === 'C' ? '<span class="tag">' + e.s + '</span>' : '') + (e.name ? '<b>' + esc(e.name) + '</b> ' : '') + esc(e.msg) + '</span></li>';
   }).join('') : '<li class="empty" style="display:block">아직 기록이 없어요.</li>';
 }
 
@@ -453,7 +462,8 @@ function showDay(date){
       h += '<div class="note"><b>Claude 분석</b><div style="margin-top:4px;color:var(--muted)">정오쯤 분석 보고가 붙어요.</div></div>';
     }
     if (d.missed != null) h += '<div style="font-size:12.5px;color:#aab3bf;margin-top:8px">놓친 신호 ' + d.missed + '번 · 샀다면 ' + won(d.missed_pnl) + '원' + (d.tick_avg ? ' · 판단 간격 ' + d.tick_avg + '초' : '') + '</div>';
-    if (d.b) h += '<div style="font-size:12.5px;margin-top:4px">B 계좌: <b class="' + cls(d.b.pct) + '">' + sgn(d.b.pct) + '%</b> · 매매 ' + d.b.trades + '번 · ' + esc(d.b.status) + '</div>';
+    if (d.b) h += '<div style="font-size:12.5px;margin-top:4px">B 계좌: <b class="' + cls(d.b.pct) + '">' + sgn(d.b.pct) + '%</b> · 매매 ' + d.b.trades + '번 · ' + esc(d.b.status) + (d.b.w2 && d.b.w2.n ? ' · 지켜보기 조건 해당 ' + d.b.w2.n + '번(' + won(d.b.w2.pnl) + '원)' : '') + '</div>';
+    if (d.c) h += '<div style="font-size:12.5px;margin-top:4px">C 계좌: <b class="' + cls(d.c.pct) + '">' + sgn(d.c.pct) + '%</b> · 매매 ' + d.c.trades + '번 · ' + esc(d.c.status) + '</div>';
     h += '<div style="overflow-x:auto;margin-top:10px"><table class="tbl">' + tradeTable(d.trades_list || []) + '</table></div>';
     $('rep').innerHTML = h;
   });
@@ -473,19 +483,25 @@ function miniCurve(series, s0){
 }
 function renderAB(L, S){
   var b = L && L.b;
-  var ad = (S.days || []), bd = (S.b_days || []);
-  $('ab-n').textContent = 'B ' + bd.length + '일 / A ' + ad.length + '일';
+  var c = L && L.c;
+  var ad = (S.days || []), bd = (S.b_days || []), cdy = (S.c_days || []);
+  $('ab-n').textContent = 'C ' + cdy.length + '일 / B ' + bd.length + '일 / A ' + ad.length + '일';
   function put(id, r){ $(id).textContent = r == null ? '—' : sgn(r) + '%'; $(id).className = 'v ' + (r == null ? 'flat' : cls(r)); }
   var rg = L && L.regime;
-  $('regime').innerHTML = rg ? '오늘 장세 <b class="' + (rg.label === '강한 상승' ? 'up' : rg.label === '강한 하락' ? 'down' : '') + '">' + esc(rg.label) + '</b>' + (rg.text ? ' <span style="color:var(--muted)">(' + esc(rg.text) + ')</span>' : '') + ' → ' + (rg.b_skip ? 'B는 오늘 쉬어요' : 'B 하루 목표 +' + Math.round(rg.b_target * 100) + '%') : '';
+  $('regime').innerHTML = rg ? '오늘 장세 <b class="' + (rg.label === '강한 상승' ? 'up' : rg.label === '강한 하락' ? 'down' : '') + '">' + esc(rg.label) + '</b>' + (rg.text ? ' <span style="color:var(--muted)">(' + esc(rg.text) + ')</span>' : '') + ' → ' + (rg.b_skip ? 'B·C는 오늘 쉬어요' : 'B 하루 목표 +' + Math.round(rg.b_target * 100) + '%') + (rg.weak ? ' · 동시 보유 A ' + rg.a_max_pos + ' · B ' + rg.b_max_pos + ' · C ' + rg.c_max_pos + '종목' : '') : '';
   if (L){
     put('a-r', L.ret); $('a-s').textContent = '오늘 · 매매 ' + (L.trades || []).length + '번 · ' + (L.status || '');
     put('b-r', b ? b.ret : null); $('b-s').textContent = b ? '오늘 · 매매 ' + (b.trades || []).length + '번 · ' + (b.status || '') : '다음 운영부터 시작';
-    $('abcurve').innerHTML = (L.curve && L.curve.length) ? miniCurve([{pts: L.curve, s: L.start, col: 'var(--ink)'}, {pts: b ? b.curve : [], s: b ? b.start : 1, col: 'var(--amber)'}], 1e7) : '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
+    $('abcurve').innerHTML = (L.curve && L.curve.length) ? miniCurve([{pts: L.curve, s: L.start, col: 'var(--ink)'}, {pts: b ? b.curve : [], s: b ? b.start : 1, col: 'var(--amber)'}, {pts: c ? c.curve : [], s: c ? c.start : 1, col: 'var(--teal)'}], 1e7) : '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
     $('b-pos').innerHTML = b && b.positions && b.positions.length ? b.positions.map(function(p){ return '<div class="mono" style="font-size:12.5px">' + esc(p.name) + ' ' + p.qty + '주 · ' + won(p.entry) + '→' + won(p.price) + ' <span class="' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>'; }).join('') : '<p class="empty">B 보유 없음</p>';
     $('b-tr').innerHTML = tradeTable(b ? b.trades || [] : []);
+    var w2 = b ? (b.trades || []).filter(function(t){ return t.w2; }) : [];
+    $('b-w2').innerHTML = w2.length ? '지켜보기 조건(박스 폭 8% 초과 · VWAP 2.5% 초과)에 걸린 매수 ' + w2.length + '번 · 합계 <b class="' + cls(w2.reduce(function(a, t){ return a + t.pnl; }, 0)) + '">' + won(w2.reduce(function(a, t){ return a + t.pnl; }, 0)) + '원</b> <span style="color:var(--muted)">(기록만, 결과에 반영 안 함)</span>' : '';
+    put('c-r', c ? c.ret : null); $('c-s').textContent = c ? '오늘 · 매매 ' + (c.trades || []).length + '번 · ' + (c.status || '') : '다음 운영부터 시작';
+    $('c-pos').innerHTML = c && c.positions && c.positions.length ? c.positions.map(function(p){ return '<div class="mono" style="font-size:12.5px">' + esc(p.name) + ' ' + p.qty + '주 · ' + won(p.entry) + '→' + won(p.price) + ' <span class="' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>'; }).join('') : '<p class="empty">C 보유 없음</p>';
+    $('c-tr').innerHTML = tradeTable(c ? c.trades || [] : []);
   } else {
-    put('a-r', null); put('b-r', null); $('a-s').textContent = ''; $('b-s').textContent = ''; $('abcurve').innerHTML = '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
+    put('a-r', null); put('b-r', null); put('c-r', null); $('a-s').textContent = ''; $('b-s').textContent = ''; $('c-s').textContent = ''; $('abcurve').innerHTML = '<p class="empty">운영이 시작되면 두 곡선이 겹쳐 그려져요.</p>';
   }
   if (bd.length){
     var dates = {}; ad.forEach(function(d){ dates[d.date] = d; });
@@ -493,13 +509,19 @@ function renderAB(L, S){
     bd.forEach(function(d){ sb *= 1 + d.pct / 100; if (dates[d.date]) sa *= 1 + dates[d.date].pct / 100; });
     var bw = bd.filter(function(d){ var a = dates[d.date]; return a && d.pct > a.pct; }).length;
     $('ab-cum').innerHTML = '<div style="font-size:13px">같은 날짜끼리 누적: A <b class="' + cls(sa - 1) + '">' + sgn((sa - 1) * 100) + '%</b> · B <b class="' + cls(sb - 1) + '">' + sgn((sb - 1) * 100) + '%</b> <span style="color:var(--muted)">(B가 앞선 날 ' + bw + '/' + bd.length + ')</span></div>';
+    if (cdy.length){
+      var bdt = {}; bd.forEach(function(d){ bdt[d.date] = d; });
+      var xa = 1, xb = 1, xc = 1;
+      cdy.forEach(function(d){ xc *= 1 + d.pct / 100; if (dates[d.date]) xa *= 1 + dates[d.date].pct / 100; if (bdt[d.date]) xb *= 1 + bdt[d.date].pct / 100; });
+      $('ab-cum').innerHTML += '<div style="font-size:13px;margin-top:4px">C 시작 뒤 같은 날짜끼리: A <b class="' + cls(xa - 1) + '">' + sgn((xa - 1) * 100) + '%</b> · B <b class="' + cls(xb - 1) + '">' + sgn((xb - 1) * 100) + '%</b> · C <b class="' + cls(xc - 1) + '">' + sgn((xc - 1) * 100) + '%</b> <span style="color:var(--muted)">(' + cdy.length + '일)</span></div>';
+    }
   } else $('ab-cum').innerHTML = '';
 }
 function renderMiss(L){
-  var g = L && L.ghosts, gb = L && L.b && L.b.ghosts;
+  var g = L && L.ghosts, gb = L && L.b && L.b.ghosts, gc = L && L.c && L.c.ghosts;
   if (!g){ $('miss-n').textContent = ''; $('miss-sum').innerHTML = '<p class="empty">다음 운영부터 기록돼요.</p>'; $('miss').innerHTML = ''; return; }
-  $('miss-n').textContent = 'A ' + g.n + '번' + (gb ? ' · B ' + gb.n + '번' : '');
-  $('miss-sum').innerHTML = g.n ? '<div style="font-size:13px;margin-bottom:6px">A가 놓친 매수를 모두 샀다면: <b class="' + cls(g.pnl) + '">' + won(g.pnl) + '원</b> (끝난 ' + g.done.length + '번 중 이익 ' + g.wins + '번' + (g.open.length ? ', 추적 중 ' + g.open.length + '번' : '') + ')' + (gb && gb.n ? ' · B 기준 ' + won(gb.pnl) + '원' : '') + '</div>' : '<p class="empty">오늘은 자리 때문에 놓친 매수가 없어요.</p>';
+  $('miss-n').textContent = 'A ' + g.n + '번' + (gb ? ' · B ' + gb.n + '번' : '') + (gc ? ' · C ' + gc.n + '번' : '');
+  $('miss-sum').innerHTML = g.n ? '<div style="font-size:13px;margin-bottom:6px">A가 놓친 매수를 모두 샀다면: <b class="' + cls(g.pnl) + '">' + won(g.pnl) + '원</b> (끝난 ' + g.done.length + '번 중 이익 ' + g.wins + '번' + (g.open.length ? ', 추적 중 ' + g.open.length + '번' : '') + ')' + (gb && gb.n ? ' · B 기준 ' + won(gb.pnl) + '원' : '') + (gc && gc.n ? ' · C 기준 ' + won(gc.pnl) + '원' : '') + '</div>' : '<p class="empty">오늘은 자리 때문에 놓친 매수가 없어요.</p>';
   var rows = g.done.map(function(d){ return '<tr><td>' + esc(d.name) + '<div style="font-size:11px;color:var(--muted)">' + esc(d.blocked) + ' → ' + esc(d.why) + '</div></td><td class="mono" style="font-size:11.5px">' + d.buy_t.slice(0, 5) + '→' + d.sell_t.slice(0, 5) + '</td><td class="r ' + cls(d.ret) + '">' + sgn(d.ret) + '%<div style="font-size:11px">' + won(d.pnl) + '</div></td></tr>'; })
     .concat(g.open.map(function(d){ return '<tr><td>' + esc(d.name) + '<div style="font-size:11px;color:var(--muted)">' + esc(d.blocked) + ' · 추적 중</div></td><td class="mono" style="font-size:11.5px">' + d.t.slice(0, 5) + '→</td><td class="r ' + cls(d.ret) + '">' + sgn(d.ret) + '%</td></tr>'; }));
   $('miss').innerHTML = rows.length ? '<tr><th>종목</th><th>시각</th><th class="r">결과</th></tr>' + rows.join('') : '';
