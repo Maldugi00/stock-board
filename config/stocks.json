@@ -67,6 +67,12 @@
       "name": "SK바이오팜",
       "type": "stock",
       "group": "watch"
+    },
+    {
+      "code": "032640",
+      "name": "LG유플러스",
+      "type": "stock",
+      "group": "watch"
     }
   ],
   "sector_market": {
