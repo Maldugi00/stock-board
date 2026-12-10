@@ -254,7 +254,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <li>약한 하락(12/10부터, A·B): 10:00에 코스피·코스닥 둘 다 마이너스 → 동시 보유 3종목(크기 1/5 그대로) · 박스 고가 위 0.8%까지만 매수.</li>
         <li>B 다시 사기(12/10부터): 그날 이미 산 종목은 처음 산 값보다 높을 때만. 박스 폭 8% 초과 · VWAP 2.5% 초과 매수는 표시만 하고 결과에 반영하지 않음.</li>
         <li>C 탐색 계좌(12/11부터): 돌파(박스 고가 위 1.5% 안쪽) · 눌림(2% 이상 오른 종목이 VWAP 근처로 내려왔다 반등) · 급등(5분 안에 0.8% 이상 상승) · 반등(VWAP보다 1.5% 넘게 빠졌다가 0.5% 회복). 동시 10종목(1/10씩) · 11:20까지 · 장중 후보 최대 17개 보충(아침 뉴스 3·당일 급등 5·거래량 급증 4·거래대금 큰 종목 5) · 오후 13:30~15:00 한 번 더(새로 사기 14:40까지, 오전과 규칙 따로).</li>
-        <li>C 미국장 대응(12/11부터): 간밤 필라델피아 반도체(50%)·나스닥(30%)·S&amp;P500(20%)을 섞어 +1% 이상이면 강세, -1% 이하면 약세. 한 종목 금액을 강세 100%·보통 80%·약세 50%로 조절하고 강세 테마 종목을 먼저 삼.</li>
+        <li>C 미국장 대응(12/11부터): 간밤 필라델피아 반도체(50%)·나스닥(30%)·S&amp;P500(20%)을 섞어 +1% 이상이면 강세, -1% 이하면 약세. 처음에는 한 종목 금액을 강세 100%·보통 80%·약세 50%로 조절(종합)하고 강세 테마 종목을 먼저 삼. 반영 방식 8가지(종합·미반영·반도체만·나스닥만·거꾸로·국내 확인·늦게 사기·테마 위주)를 같은 신호로 비교해, 8일·60건이 쌓인 뒤 종합보다 0.1%p 이상 나은 방식이 있으면 바꿈.</li>
         <li>C 팔기: 짧게(-0.7%/+1%) · 기본(-1%/+1.5%) · 길게(-1.5%/+3%) · 추적(-1%, +1.5% 넘으면 최고가에서 0.8% 밀릴 때) · 끝까지(-3%, 11:30·15:00) 중 방법별로 하나. 오전·오후 각각 -4%면 마감, 장세에 따른 쉼 없음.</li>
         <li>놓친 신호: 자리 때문에 못 산 매수를 가상으로 따라가 기록 (장부 미반영).</li>
         <li>시세: 10:00부터 실시간 체결가(웹소켓, 3초 간격 판단), 끊기면 조회 방식(15초)으로 자동 전환.</li>
@@ -505,8 +505,9 @@ function renderAB(L, S){
     $('c-tr').innerHTML = tradeTable(c ? c.trades || [] : []);
     var lb = c && c.lab;
     var us = lb && lb.us;
-    var usx = us ? '<div style="font-size:13px;margin-bottom:8px">간밤 미국장 <b class="' + (us.label === '강세' ? 'up' : us.label === '약세' ? 'down' : '') + '">' + esc(us.label) + '</b>' + (us.text ? ' <span style="color:var(--muted)">(' + esc(us.text) + ')</span>' : '') + ' → C 한 종목 금액 ' + Math.round(us.size * 100) + '%' + (lb.themes && lb.themes.length ? ' · 강세 테마 ' + esc(lb.themes.join(', ')) : '') +
-      Object.keys(lb.by || {}).map(function(k){ var v = lb.by[k]; return '<div style="font-size:12.5px;margin-top:3px">' + esc(k) + ' ' + v.n + '건 · 기본 팔기 평균 <b class="' + cls(v.avg) + '">' + sgn(v.avg) + '%</b></div>'; }).join('') + '</div>' : '';
+    var usx = us ? '<div style="font-size:13px;margin-bottom:8px">간밤 미국장 <b class="' + (us.label === '강세' ? 'up' : us.label === '약세' ? 'down' : '') + '">' + esc(us.label) + '</b>' + (us.text ? ' <span style="color:var(--muted)">(' + esc(us.text) + ')</span>' : '') + ' → C는 <b>' + esc(lb.us_rule || '종합') + '</b> 방식으로 금액 조절' + (lb.themes && lb.themes.length ? ' · 강세 테마 ' + esc(lb.themes.join(', ')) : '') +
+      Object.keys(lb.by || {}).map(function(k){ var v = lb.by[k]; return '<div style="font-size:12.5px;margin-top:3px">' + esc(k) + ' ' + v.n + '건 · 기본 팔기 평균 <b class="' + cls(v.avg) + '">' + sgn(v.avg) + '%</b></div>'; }).join('') +
+      (lb.us_tests && lb.us_tests.n ? '<div style="font-size:12.5px;margin-top:6px">미국장 반영 방식 비교(' + lb.us_tests.days + '일·' + lb.us_tests.n + '건, 평균): ' + Object.keys(lb.us_tests.avg).map(function(k){ var v = lb.us_tests.avg[k]; return esc(k) + ' <b class="' + cls(v) + '">' + sgn(v) + '%</b>'; }).join(' · ') + '</div>' : '') + '</div>' : '';
     $('c-lab').innerHTML = lb ? usx + '<div style="overflow-x:auto"><table class="tbl"><tr><th>C 사는 방법(' + esc(lb.session || '오전') + ')</th><th>지금 규칙</th><th>신호</th><th>짧게</th><th>기본</th><th>길게</th><th>추적</th><th>끝까지</th></tr>' +
       Object.keys(lb.plan).map(function(m){ var p = lb.plan[m], t = lb.total[m];
         return '<tr><td>' + esc(m) + '</td><td>' + (p.on ? esc(p.exit) + ' 팔기' : '쉬는 중') + '</td><td>' + (t ? t.n + '건·' + t.days + '일' : '0건') + '</td>' +

@@ -28,7 +28,9 @@ B 추가(2026-12-10부터):
 C 계좌 = 탐색 계좌(2026-12-11부터. 12/10 하루는 주도주 돌파 규칙이었음). 규칙을 미리 정하지 않고 기록으로 만들어 간다.
     사는 방법 4가지(돌파·눌림·급등·반등)를 함께 시험, 동시 10종목(1/10씩), 11:20까지.
     후보는 아침 뉴스·당일 급등·거래량 급증·거래대금 상위에서 장중에도 계속 보충하고, 어느 출처가 나은지 견준다.
-    미국장 대응: 아침 브리핑이 남긴 간밤 미국 지수(필라델피아 반도체 50%·나스닥 30%·S&P500 20%로 섞음)에 따라
+    미국장 반영 방식은 8가지(US_TESTS)를 같은 신호로 동시에 견주고, 8일·60건이 넘게 쌓인 뒤 처음 방식('종합')보다
+    평균이 0.1%p 이상 나은 것이 있으면 그 방식으로 바꾼다.
+    처음 방식: 아침 브리핑이 남긴 간밤 미국 지수(필라델피아 반도체 50%·나스닥 30%·S&P500 20%로 섞음)에 따라
     한 종목에 넣는 돈을 강세(+1% 이상) 100% / 보통 80% / 약세(-1% 이하) 50% 로 조절하고, 강세 테마 종목을 먼저 산다.
     오후(13:30~15:00, 새로 사기 14:40까지)에 한 번 더 매매하고, 규칙은 오전·오후 따로 만든다.
     나온 신호는 자리와 상관없이 모두 다섯 가지 파는 방법으로 가상 추적해 lab.json 에 쌓는다.
@@ -101,7 +103,6 @@ NEWS = os.environ.get("DANTA_NEWS", "danta_news.json")
 SRC_MAX = {"아침 뉴스": 3, "강세 테마": 4, "당일 급등": 5, "거래량 급증": 4, "장중 보충": 5}   # C 후보 출처별 최대 개수
 US_MIX = {"sox": 0.5, "nasdaq": 0.3, "sp500": 0.2}
 US_NAME = {"sox": "필라델피아 반도체", "nasdaq": "나스닥", "sp500": "S&P500"}
-US_SIZE = {"강세": 1.0, "보통": 0.8, "약세": 0.5, "모름": 1.0}
 SCOUT_N = 400             # 시가총액 상위 몇 개까지 훑나
 SCOUT_AM, SCOUT_PM = ("0945", "1110"), ("1320", "1430")
 T_PM_PREP, T_PM_OPEN, T_PM_LAST, T_PM_CLOSE = "1320", "1330", "1440", "1500"
@@ -834,6 +835,48 @@ def lab_rules(rows):
     return rules
 
 
+def _lvl(x):
+    return 1.0 if x is None else 1.0 if x >= 1 else 0.5 if x <= -1 else 0.8
+
+
+def _strong(r):
+    return (r["usv"].get("score") or 0) >= 1
+
+
+# 미국장 반영 방식: 신호 하나(r)에 돈을 얼마나(0~1) 넣을지. r 은 {t, th, kr(10시에 두 지수가 시가 위였나), usv{sox,nasdaq,sp500,score}}
+US_TESTS = {
+    "종합": lambda r: _lvl(r["usv"].get("score")),
+    "미반영": lambda r: 1.0,
+    "반도체만": lambda r: _lvl(r["usv"].get("sox")),
+    "나스닥만": lambda r: _lvl(r["usv"].get("nasdaq")),
+    "거꾸로": lambda r: 0.5 if _strong(r) else 1.0 if _lvl(r["usv"].get("score")) == 0.5 else 0.8,
+    "국내 확인": lambda r: (1.0 if r.get("kr") else 0.5) if _strong(r) else _lvl(r["usv"].get("score")),
+    "늦게 사기": lambda r: (0.0 if r["t"] < "10:30" else 1.0) if _strong(r) else _lvl(r["usv"].get("score")),
+    "테마 위주": lambda r: (1.0 if r.get("th") else 0.3) if _strong(r) else _lvl(r["usv"].get("score")),
+}
+US_DAYS, US_N, US_EDGE = 8, 60, 0.1
+
+
+def us_stats(rows):
+    """미국장 반영 방식별 평균 수익률(%) — 넣은 돈으로 가중, '기본' 팔기 기준"""
+    rows = [r for r in rows if r.get("usv")]
+    out = {"n": len(rows), "days": len({r["d"] for r in rows}), "avg": {}}
+    for k, fn in US_TESTS.items():
+        w = [fn(r) for r in rows]
+        if rows and sum(w) >= 0.2 * len(rows):
+            out["avg"][k] = round(sum(a * r["v"]["기본"] for a, r in zip(w, rows)) / sum(w), 2)
+    return out
+
+
+def us_rule(rows):
+    st = us_stats(rows)
+    av = st["avg"]
+    if st["days"] < US_DAYS or st["n"] < US_N or "종합" not in av:
+        return "종합"
+    best = max(av, key=av.get)
+    return best if av[best] >= av["종합"] + US_EDGE else "종합"
+
+
 class LabBook(Book):
     """C: 여러 방법을 함께 시험하고, 모든 신호를 자리와 상관없이 가상으로 추적한다."""
 
@@ -841,11 +884,20 @@ class LabBook(Book):
         super().__init__(name, rules, start_equity, day)
         self.lab, self.session = lab, session
         self.plan = lab_rules(self.past())
+        self.us_rule = us_rule(lab["rows"])
         self.hist, self.shadows, self.rows = {}, [], []
         self.count, self.rest_until = {}, {}
 
     def theme(self, code):
         return self.day.us["themes"].get(norm(self.day.cands[code].get("name")))
+
+    def us_ctx(self, code, t):
+        idx = (self.day.regime or {}).get("idx") or []
+        return {"t": t, "th": self.theme(code), "usv": self.day.us["usv"],
+                "kr": len(idx) == 2 and all(x["price"] > x["open"] for x in idx)}
+
+    def us_size(self, code):
+        return US_TESTS[self.us_rule](self.us_ctx(code, ts())) if self.day.us["usv"] else 1.0
 
     def past(self):
         return [r for r in self.lab["rows"] if r.get("s", "오전") == self.session]
@@ -887,7 +939,7 @@ class LabBook(Book):
     def finish(self, x):
         self.shadows.remove(x)
         self.rows.append({"d": self.day.date, "s": self.session, "t": x["t"], "m": x["m"], "src": x["src"], "name": x["name"],
-                          "reg": (self.day.regime or {}).get("label"), "us": self.day.us["label"], "th": self.theme(x["code"]), "v": x["v"]})
+                          "reg": (self.day.regime or {}).get("label"), "us": self.day.us["label"], **self.us_ctx(x["code"], x["t"]), "v": x["v"]})
 
     def enter(self):
         found = []
@@ -911,7 +963,7 @@ class LabBook(Book):
 
     def take(self, code, m, fill):
         cd, e = self.day.cands[code], self.plan[m]["exit"]
-        qty = int(min(self.cash, self.start_equity / self.r["slots"] * self.day.us["size"]) // (fill * (1 + FEE)))
+        qty = int(min(self.cash, self.start_equity / self.r["slots"] * self.us_size(code)) // (fill * (1 + FEE)))
         if qty < 1:
             return
         cost = fill * qty * (1 + FEE)
@@ -949,7 +1001,7 @@ class LabBook(Book):
         return {k: {"n": len(v), "avg": round(sum(v) / len(v), 2)} for k, v in out.items()}
 
     def lab_view(self):
-        return {"us": {k: self.day.us[k] for k in ("label", "score", "size", "text")}, "themes": sorted(set(self.day.us["themes"].values())), "by": self.by(),
+        return {"us": {k: self.day.us[k] for k in ("label", "score", "text")}, "us_rule": self.us_rule, "us_tests": us_stats(self.lab["rows"] + self.rows), "themes": sorted(set(self.day.us["themes"].values())), "by": self.by(),
                 "plan": self.plan, "open": len(self.shadows), "today": lab_stats(self.rows),
                 "session": self.session, "total": lab_stats(self.past() + self.rows), "changes": self.lab.get("changes", [])[-10:]}
 
@@ -961,6 +1013,9 @@ class LabBook(Book):
             if new[m] != self.plan[m]:
                 w = f"{self.session} {m}: {'켬' if new[m]['on'] else '쉼'} · {new[m]['exit']} 팔기 (이전 {'켬' if self.plan[m]['on'] else '쉼'} · {self.plan[m]['exit']})"
                 self.lab.setdefault("changes", []).append({"decided": self.day.date, "what": w})
+        ur = us_rule(self.lab["rows"])
+        if ur != self.us_rule:
+            self.lab.setdefault("changes", []).append({"decided": self.day.date, "what": f"미국장 반영 방식: {ur} (이전 {self.us_rule})"})
         self.lab.setdefault("rules_by", {})[self.session] = new
         save("lab.json", self.lab)
 
@@ -1176,17 +1231,16 @@ def read_us(today):
     js = read_brief(today)
     us = js.get("us") if isinstance(js.get("us"), dict) else {}
     got = {k: float(us[k]) for k in US_MIX if isinstance(us.get(k), (int, float)) and not isinstance(us.get(k), bool) and abs(us[k]) < 20}
-    out = {"label": "모름", "score": None, "text": "", "themes": {}}
+    out = {"label": "모름", "score": None, "text": "", "themes": {}, "usv": {}}
     if got:
         score = sum(US_MIX[k] * v for k, v in got.items()) / sum(US_MIX[k] for k in got)
         out.update(score=round(score, 2), label="강세" if score >= 1 else "약세" if score <= -1 else "보통",
-                   text=" · ".join(f"{US_NAME[k]} {v:+.2f}%" for k, v in got.items()))
+                   text=" · ".join(f"{US_NAME[k]} {v:+.2f}%" for k, v in got.items()), usv=dict(got, score=round(score, 2)))
     th = js.get("themes")
     for t in (th if isinstance(th, list) else [])[:4]:
         if isinstance(t, dict) and isinstance(t.get("stocks"), list):
             for n in t["stocks"][:4]:
                 out["themes"][norm(n)] = str(t.get("name") or "테마")[:20]
-    out["size"] = US_SIZE[out["label"]]
     return out
 
 
@@ -1402,7 +1456,8 @@ def main():
                              {"from": "2026-12-10", "what": "C 계좌 시작 (운영 시간만 같고 규칙은 따로)"},
                              {"from": "2026-12-11", "what": "C를 탐색 계좌로 바꿈: 사는 방법 4가지를 함께 시험하고 기록으로 규칙을 만들어 감"},
                              {"from": "2026-12-11", "what": "C 오후 매매(13:30~15:00) 추가, 후보에 아침 뉴스·당일 급등·거래량 급증 추가"},
-                             {"from": "2026-12-11", "what": "C 미국장 대응: 간밤 미국장 강세 100%·보통 80%·약세 50%로 한 종목 금액 조절, 강세 테마 먼저 매수 (성적은 c.lab.by 에서 비교, A·B는 그대로)"}]
+                             {"from": "2026-12-11", "what": "C 미국장 대응: 간밤 미국장 강세 100%·보통 80%·약세 50%로 한 종목 금액 조절, 강세 테마 먼저 매수 (성적은 c.lab.by 에서 비교, A·B는 그대로)"},
+                             {"from": "2026-12-11", "what": "C 미국장 반영 방식 8가지 동시 비교 (c.lab.us_tests.avg = 방식별 평균 수익률 %, 지금 쓰는 방식 = c.lab.us_rule). 정오 분석의 C 탐색에서 함께 볼 것. 하루 치로는 차이가 거의 안 나므로 날짜가 쌓여야 의미가 있음"}]
     today = CLOCK.now().strftime("%Y-%m-%d")
     if any(d["date"] == today for d in state["days"]):
         print("오늘은 이미 끝났어요.")
@@ -1444,7 +1499,7 @@ def main():
     day.assess()
     u = day.us
     day.log("미국장", None, (f"{u['label']} ({u['text']} → 종합 {u['score']:+.2f}%)" if u["score"] is not None else "자료 없음")
-            + f" → C 한 종목에 {u['size']*100:.0f}%씩" + (f" · 강세 테마 {', '.join(sorted(set(u['themes'].values())))}" if u["themes"] else ""), "C")
+            + f" → C는 '{day.C.us_rule}' 방식으로 금액 조절" + (f" · 강세 테마 {', '.join(sorted(set(u['themes'].values())))}" if u["themes"] else ""), "C")
     feed.start_live(list(day.cands))
     day.status = "운영 중"
 
