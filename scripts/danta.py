@@ -28,6 +28,8 @@ B 추가(2026-12-10부터):
 C 계좌 = 탐색 계좌(2026-12-11부터. 12/10 하루는 주도주 돌파 규칙이었음). 규칙을 미리 정하지 않고 기록으로 만들어 간다.
     사는 방법 4가지(돌파·눌림·급등·반등)를 함께 시험, 동시 10종목(1/10씩), 11:20까지.
     후보는 아침 뉴스·당일 급등·거래량 급증·거래대금 상위에서 장중에도 계속 보충하고, 어느 출처가 나은지 견준다.
+    미국장 대응: 아침 브리핑이 남긴 간밤 미국 지수(필라델피아 반도체 50%·나스닥 30%·S&P500 20%로 섞음)에 따라
+    한 종목에 넣는 돈을 강세(+1% 이상) 100% / 보통 80% / 약세(-1% 이하) 50% 로 조절하고, 강세 테마 종목을 먼저 산다.
     오후(13:30~15:00, 새로 사기 14:40까지)에 한 번 더 매매하고, 규칙은 오전·오후 따로 만든다.
     나온 신호는 자리와 상관없이 모두 다섯 가지 파는 방법으로 가상 추적해 lab.json 에 쌓는다.
     한 방법의 기록이 3일·20건을 넘으면 파는 방법을 평균이 가장 좋은 것으로 바꾸고, 그래도 평균이 손실이면 그 방법을 쉰다(최소 1개는 유지).
@@ -96,7 +98,10 @@ METHODS = {"돌파": "추적", "눌림": "기본", "급등": "추적", "반등":
 LAB_DAYS, LAB_N = 3, 20   # 이만큼 쌓여야 규칙을 바꾼다
 MAX_CANDS = 40            # 실시간 구독 한도
 NEWS = os.environ.get("DANTA_NEWS", "danta_news.json")
-SRC_MAX = {"아침 뉴스": 3, "당일 급등": 5, "거래량 급증": 4, "장중 보충": 5}   # C 후보 출처별 최대 개수
+SRC_MAX = {"아침 뉴스": 3, "강세 테마": 4, "당일 급등": 5, "거래량 급증": 4, "장중 보충": 5}   # C 후보 출처별 최대 개수
+US_MIX = {"sox": 0.5, "nasdaq": 0.3, "sp500": 0.2}
+US_NAME = {"sox": "필라델피아 반도체", "nasdaq": "나스닥", "sp500": "S&P500"}
+US_SIZE = {"강세": 1.0, "보통": 0.8, "약세": 0.5, "모름": 1.0}
 SCOUT_N = 400             # 시가총액 상위 몇 개까지 훑나
 SCOUT_AM, SCOUT_PM = ("0945", "1110"), ("1320", "1430")
 T_PM_PREP, T_PM_OPEN, T_PM_LAST, T_PM_CLOSE = "1320", "1330", "1440", "1500"
@@ -839,6 +844,9 @@ class LabBook(Book):
         self.hist, self.shadows, self.rows = {}, [], []
         self.count, self.rest_until = {}, {}
 
+    def theme(self, code):
+        return self.day.us["themes"].get(norm(self.day.cands[code].get("name")))
+
     def past(self):
         return [r for r in self.lab["rows"] if r.get("s", "오전") == self.session]
 
@@ -879,7 +887,7 @@ class LabBook(Book):
     def finish(self, x):
         self.shadows.remove(x)
         self.rows.append({"d": self.day.date, "s": self.session, "t": x["t"], "m": x["m"], "src": x["src"], "name": x["name"],
-                          "reg": (self.day.regime or {}).get("label"), "v": x["v"]})
+                          "reg": (self.day.regime or {}).get("label"), "us": self.day.us["label"], "th": self.theme(x["code"]), "v": x["v"]})
 
     def enter(self):
         found = []
@@ -888,7 +896,7 @@ class LabBook(Book):
                 found.append((code, m))
         if CLOCK.hm() >= self.r["last_buy"]:
             return
-        found.sort(key=lambda x: -(self.day.cands[x[0]].get("value") or 0))
+        found.sort(key=lambda x: (self.theme(x[0]) is None, -(self.day.cands[x[0]].get("value") or 0)))   # 강세 테마 먼저
         now = CLOCK.now().timestamp()
         for code, m in found:
             k, cd = (code, m), self.day.cands[code]
@@ -903,12 +911,12 @@ class LabBook(Book):
 
     def take(self, code, m, fill):
         cd, e = self.day.cands[code], self.plan[m]["exit"]
-        qty = int(min(self.cash, self.start_equity / self.r["slots"]) // (fill * (1 + FEE)))
+        qty = int(min(self.cash, self.start_equity / self.r["slots"] * self.day.us["size"]) // (fill * (1 + FEE)))
         if qty < 1:
             return
         cost = fill * qty * (1 + FEE)
         self.cash -= cost
-        why = f"[{m}] {e} 팔기 · VWAP {cd['vwap']:,.0f}원 · 후보: {cd.get('src')}"
+        why = f"[{m}] {e} 팔기 · VWAP {cd['vwap']:,.0f}원 · 후보: {cd.get('src')}" + (f" · 테마: {self.theme(code)}" if self.theme(code) else "")
         self.pos[code] = {"qty": qty, "entry": fill, "cost": cost, "peak": fill, "t": ts(), "name": cd["name"], "etf": cd["etf"],
                           "why": why, "rules": EXITS[e]}
         self.entries[code] = self.entries.get(code, 0) + 1
@@ -932,8 +940,17 @@ class LabBook(Book):
                 x["v"].setdefault(e, self.net(x, cd))
             self.finish(x)
 
+    def by(self):
+        """미국장·테마별로 나눈 성적 ('기본' 팔기 기준 평균)"""
+        rows, out = [r for r in self.past() + self.rows if r.get("us")], {}
+        for r in rows:
+            for k in ("미국 " + r["us"], "테마 종목" if r.get("th") else "테마 아님"):
+                out.setdefault(k, []).append(r["v"]["기본"])
+        return {k: {"n": len(v), "avg": round(sum(v) / len(v), 2)} for k, v in out.items()}
+
     def lab_view(self):
-        return {"plan": self.plan, "open": len(self.shadows), "today": lab_stats(self.rows),
+        return {"us": {k: self.day.us[k] for k in ("label", "score", "size", "text")}, "themes": sorted(set(self.day.us["themes"].values())), "by": self.by(),
+                "plan": self.plan, "open": len(self.shadows), "today": lab_stats(self.rows),
                 "session": self.session, "total": lab_stats(self.past() + self.rows), "changes": self.lab.get("changes", [])[-10:]}
 
     def save_lab(self):
@@ -965,6 +982,7 @@ class Day:
         self.books = (self.A, self.B, self.C)
         self.pool_note = ""
         self.regime = None
+        self.us = read_us(self.date)
 
     def log(self, kind, code, text, who="A"):
         name = self.cands.get(code, {}).get("name", code) if code else ""
@@ -1134,14 +1152,42 @@ class Day:
 
 
 # ───────────────────────── C 후보 탐색기 ─────────────────────────
-def read_news(today):
-    """아침 브리핑 작업이 brief 가지에 남긴 오늘의 뉴스 종목 [{name, why}]"""
+def norm(name):
+    return str(name or "").replace(" ", "")
+
+
+def read_brief(today):
+    """아침 브리핑 작업이 brief 가지에 남긴 오늘 자료 (없거나 날짜가 다르면 빈 값)"""
     try:
         with open(NEWS, encoding="utf-8") as fp:
             js = json.load(fp)
-        return [x for x in js.get("stocks", []) if x.get("name")][:5] if js.get("date") == today else []
-    except (OSError, ValueError, AttributeError, TypeError):
-        return []
+        return js if isinstance(js, dict) and js.get("date") == today else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def read_news(today):
+    x = read_brief(today).get("stocks")
+    return [r for r in x if isinstance(r, dict) and r.get("name")][:5] if isinstance(x, list) else []
+
+
+def read_us(today):
+    """간밤 미국장 → {label, score, size, text, themes: {종목명: 테마}}"""
+    js = read_brief(today)
+    us = js.get("us") if isinstance(js.get("us"), dict) else {}
+    got = {k: float(us[k]) for k in US_MIX if isinstance(us.get(k), (int, float)) and not isinstance(us.get(k), bool) and abs(us[k]) < 20}
+    out = {"label": "모름", "score": None, "text": "", "themes": {}}
+    if got:
+        score = sum(US_MIX[k] * v for k, v in got.items()) / sum(US_MIX[k] for k in got)
+        out.update(score=round(score, 2), label="강세" if score >= 1 else "약세" if score <= -1 else "보통",
+                   text=" · ".join(f"{US_NAME[k]} {v:+.2f}%" for k, v in got.items()))
+    th = js.get("themes")
+    for t in (th if isinstance(th, list) else [])[:4]:
+        if isinstance(t, dict) and isinstance(t.get("stocks"), list):
+            for n in t["stocks"][:4]:
+                out["themes"][norm(n)] = str(t.get("name") or "테마")[:20]
+    out["size"] = US_SIZE[out["label"]]
+    return out
 
 
 class Scout:
@@ -1151,7 +1197,7 @@ class Scout:
         self.feed, self.day, self.found = copy.copy(feed), day, queue.Queue()
         if not FAKE:
             self.feed.k, self.feed.flags = feed.c.Kis(feed.tok), {}
-        self.ring, self.news, self.wait = None, {}, []
+        self.ring, self.news, self.theme, self.wait = None, {}, {}, []
         self.count, self.seen, self.window = {}, set(), None
 
     def start(self):
@@ -1172,21 +1218,28 @@ class Scout:
         else:
             import screen
             rows = [{"code": r["code"], "name": r["name"], "etf": False} for r in sorted(screen.universe()[0], key=lambda r: -r["cap"])]
-        by = {r["name"].replace(" ", ""): r for r in rows}
+        by = {norm(r["name"]): r for r in rows}
         first = []
         for x in read_news(self.day.date):
-            r = by.get(str(x["name"]).replace(" ", ""))
+            r = by.get(norm(x["name"]))
             if r:
                 first.append(r)
                 self.news[r["code"]] = str(x.get("why") or "")[:60]
+        for n, t in self.day.us["themes"].items():
+            r = by.get(n)
+            if r and r["code"] not in self.news:
+                first.append(r)
+                self.theme[r["code"]] = t
         self.ring = list({r["code"]: r for r in first + self.day.pool + rows[:SCOUT_N]}.values())
-        print(f"C 후보 탐색: {len(self.ring)}개를 훑어요 (아침 뉴스 {len(first)}개)")
+        print(f"C 후보 탐색: {len(self.ring)}개를 훑어요 (아침 뉴스 {len(self.news)}개 · 테마 {len(self.theme)}개)")
 
     def sort_of(self, code, q):
         pct, val, vr = q.get("pct") or 0, q.get("value") or 0, q.get("volr") or 0
         big = FAKE or val >= 10_000_000_000
         if code in self.news and pct > -5:
             return "아침 뉴스"
+        if code in self.theme and pct > -5:
+            return "강세 테마"
         if big and 5 <= pct <= 20:
             return "당일 급등"
         if big and vr >= 80 and 1 <= pct <= 20:      # 오늘 거래량이 이미 어제 하루치의 80% 이상
@@ -1228,7 +1281,7 @@ class Scout:
     def offer(self, p, src, q):
         code = p["code"]
         cd = {"code": code, "name": p["name"], "etf": False, "src": src, "c_only": True, "state": "대기", "note": "", "price": q["price"],
-              "pct": q["pct"], "vwap": q["vwap"], "value": q["value"], "memo": self.news.get(code, "")}
+              "pct": q["pct"], "vwap": q["vwap"], "value": q["value"], "memo": self.news.get(code) or self.theme.get(code, "")}
         if self.window == "오후":
             cd["orh"], cd["orl"] = q["high"], q["low"]
         else:
@@ -1348,7 +1401,8 @@ def main():
                              {"from": "2026-12-10", "what": "B 다시 사기는 처음 산 값보다 높을 때만 / 박스 폭·VWAP 거리 조건은 기록만"},
                              {"from": "2026-12-10", "what": "C 계좌 시작 (운영 시간만 같고 규칙은 따로)"},
                              {"from": "2026-12-11", "what": "C를 탐색 계좌로 바꿈: 사는 방법 4가지를 함께 시험하고 기록으로 규칙을 만들어 감"},
-                             {"from": "2026-12-11", "what": "C 오후 매매(13:30~15:00) 추가, 후보에 아침 뉴스·당일 급등·거래량 급증 추가"}]
+                             {"from": "2026-12-11", "what": "C 오후 매매(13:30~15:00) 추가, 후보에 아침 뉴스·당일 급등·거래량 급증 추가"},
+                             {"from": "2026-12-11", "what": "C 미국장 대응: 간밤 미국장 강세 100%·보통 80%·약세 50%로 한 종목 금액 조절, 강세 테마 먼저 매수 (성적은 c.lab.by 에서 비교, A·B는 그대로)"}]
     today = CLOCK.now().strftime("%Y-%m-%d")
     if any(d["date"] == today for d in state["days"]):
         print("오늘은 이미 끝났어요.")
@@ -1388,6 +1442,9 @@ def main():
         if "orh" in cd:
             day.log("박스", code, f"09:00~09:59 고가 {cd['orh']:,}원 · 저가 {cd['orl']:,}원")
     day.assess()
+    u = day.us
+    day.log("미국장", None, (f"{u['label']} ({u['text']} → 종합 {u['score']:+.2f}%)" if u["score"] is not None else "자료 없음")
+            + f" → C 한 종목에 {u['size']*100:.0f}%씩" + (f" · 강세 테마 {', '.join(sorted(set(u['themes'].values())))}" if u["themes"] else ""), "C")
     feed.start_live(list(day.cands))
     day.status = "운영 중"
 
