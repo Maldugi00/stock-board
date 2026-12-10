@@ -218,7 +218,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
       <details style="margin-top:6px"><summary>C 계좌 보유·매매 보기</summary><div id="c-pos" style="margin-top:8px"></div><div style="overflow-x:auto"><table class="tbl" id="c-tr"></table></div></details>
       <div id="c-lab" style="margin-top:10px"></div>
       <p class="read" style="--c:var(--amber)">B는 A 규칙에 시간 손절(25분 안에 +0.5% 못 넘기면 매도)·신규 매수 11:00까지·하루 수익 지키기(+1.2% 찍고 +0.6%로 밀리면 마감)·레버리지 ETF 1개·거래대금 큰 종목 먼저를 더한 계좌예요. 10:00 매매 직전 코스피·코스닥이 둘 다 +1% 이상이고 시가 위면 하루 목표를 +3~5%로 올리고, 하나라도 -1% 이하이고 시가 아래면 그날은 매매하지 않아요. 같은 실제 시세로 나란히 돌아가고, 12월 9일부터 시작해요. 12월 10일부터 B는 그날 이미 산 종목을 처음 산 값보다 높을 때만 다시 사고, 박스 폭·VWAP 거리 조건은 '피했다면 얼마였을지' 기록만 해요(결과에는 반영 안 함).</p>
-      <p class="read" style="--c:var(--teal)">C는 규칙을 미리 정하지 않고 기록으로 만들어 가는 탐색 계좌예요(12월 11일부터). 돌파·눌림·급등·반등 네 가지로 사 보면서 장중에도 후보를 보충하고, 모든 신호를 다섯 가지 파는 방법으로 가상 추적해요. 한 방법의 기록이 3일·20건을 넘으면 성적이 나은 쪽으로 규칙을 바꿔요. (12월 10일 하루는 주도주 돌파 규칙이었어요.)</p>
+      <p class="read" style="--c:var(--teal)">C는 규칙을 미리 정하지 않고 기록으로 만들어 가는 탐색 계좌예요(12월 11일부터). 돌파·눌림·급등·반등 네 가지로 사 보면서 장중에도 후보(아침 뉴스·당일 급등·거래량 급증 등)를 보충하고, 오후 1:30~3:00에 한 번 더 매매하며, 모든 신호를 다섯 가지 파는 방법으로 가상 추적해요. 한 방법의 기록이 3일·20건을 넘으면 성적이 나은 쪽으로 규칙을 바꿔요. (12월 10일 하루는 주도주 돌파 규칙이었어요.)</p>
       <p class="read">약한 하락(12월 10일부터, A·B): 10:00에 코스피·코스닥이 둘 다 마이너스면 그날은 동시 보유 3종목, 박스 고가 위 0.8%까지만 사요.</p>
     </div>
   </section>
@@ -253,8 +253,8 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
         <li>B 장세 판단(12/9부터): 10:00에 코스피·코스닥 모두 +1.0% 이상·시가 위 → 하루 목표 +3%, +1.5% 이상 → +4%, +2.0% 이상 → +5% / 둘 중 하나라도 -1.0% 이하·시가 아래 → 그날 B는 매매 안 함(신호는 놓친 신호로 기록).</li>
         <li>약한 하락(12/10부터, A·B): 10:00에 코스피·코스닥 둘 다 마이너스 → 동시 보유 3종목(크기 1/5 그대로) · 박스 고가 위 0.8%까지만 매수.</li>
         <li>B 다시 사기(12/10부터): 그날 이미 산 종목은 처음 산 값보다 높을 때만. 박스 폭 8% 초과 · VWAP 2.5% 초과 매수는 표시만 하고 결과에 반영하지 않음.</li>
-        <li>C 탐색 계좌(12/11부터): 돌파(박스 고가 위 1.5% 안쪽) · 눌림(2% 이상 오른 종목이 VWAP 근처로 내려왔다 반등) · 급등(5분 안에 0.8% 이상 상승) · 반등(VWAP보다 1.5% 넘게 빠졌다가 0.5% 회복). 동시 10종목(1/10씩) · 11:20까지 · 장중 후보 최대 12개 보충.</li>
-        <li>C 팔기: 짧게(-0.7%/+1%) · 기본(-1%/+1.5%) · 길게(-1.5%/+3%) · 추적(-1%, +1.5% 넘으면 최고가에서 0.8% 밀릴 때) · 끝까지(-3%, 11:30) 중 방법별로 하나. 하루 -4%면 마감, 장세에 따른 쉼 없음.</li>
+        <li>C 탐색 계좌(12/11부터): 돌파(박스 고가 위 1.5% 안쪽) · 눌림(2% 이상 오른 종목이 VWAP 근처로 내려왔다 반등) · 급등(5분 안에 0.8% 이상 상승) · 반등(VWAP보다 1.5% 넘게 빠졌다가 0.5% 회복). 동시 10종목(1/10씩) · 11:20까지 · 장중 후보 최대 17개 보충(아침 뉴스 3·당일 급등 5·거래량 급증 4·거래대금 큰 종목 5) · 오후 13:30~15:00 한 번 더(새로 사기 14:40까지, 오전과 규칙 따로).</li>
+        <li>C 팔기: 짧게(-0.7%/+1%) · 기본(-1%/+1.5%) · 길게(-1.5%/+3%) · 추적(-1%, +1.5% 넘으면 최고가에서 0.8% 밀릴 때) · 끝까지(-3%, 11:30·15:00) 중 방법별로 하나. 오전·오후 각각 -4%면 마감, 장세에 따른 쉼 없음.</li>
         <li>놓친 신호: 자리 때문에 못 산 매수를 가상으로 따라가 기록 (장부 미반영).</li>
         <li>시세: 10:00부터 실시간 체결가(웹소켓, 3초 간격 판단), 끊기면 조회 방식(15초)으로 자동 전환.</li>
       </ul>
@@ -464,7 +464,7 @@ function showDay(date){
     }
     if (d.missed != null) h += '<div style="font-size:12.5px;color:#aab3bf;margin-top:8px">놓친 신호 ' + d.missed + '번 · 샀다면 ' + won(d.missed_pnl) + '원' + (d.tick_avg ? ' · 판단 간격 ' + d.tick_avg + '초' : '') + '</div>';
     if (d.b) h += '<div style="font-size:12.5px;margin-top:4px">B 계좌: <b class="' + cls(d.b.pct) + '">' + sgn(d.b.pct) + '%</b> · 매매 ' + d.b.trades + '번 · ' + esc(d.b.status) + (d.b.w2 && d.b.w2.n ? ' · 지켜보기 조건 해당 ' + d.b.w2.n + '번(' + won(d.b.w2.pnl) + '원)' : '') + '</div>';
-    if (d.c) h += '<div style="font-size:12.5px;margin-top:4px">C 계좌: <b class="' + cls(d.c.pct) + '">' + sgn(d.c.pct) + '%</b> · 매매 ' + d.c.trades + '번 · ' + esc(d.c.status) + '</div>';
+    if (d.c) h += '<div style="font-size:12.5px;margin-top:4px">C 계좌: <b class="' + cls(d.c.pct) + '">' + sgn(d.c.pct) + '%</b> · 매매 ' + d.c.trades + '번 · ' + esc(d.c.status) + (d.c.pm_pct != null ? ' · 오전 ' + sgn(d.c.am_pct) + '% · 오후 ' + sgn(d.c.pm_pct) + '%' : '') + '</div>';
     h += '<div style="overflow-x:auto;margin-top:10px"><table class="tbl">' + tradeTable(d.trades_list || []) + '</table></div>';
     $('rep').innerHTML = h;
   });
@@ -473,7 +473,8 @@ function showDay(date){
 function miniCurve(series, s0){
   var W = 520, H = 120, pl = 8, pr = 8, pt = 8, pb = 8, lo = s0 * 0.99, hi = s0 * 1.01;
   series.forEach(function(c){ (c.pts || []).forEach(function(p){ lo = Math.min(lo, p[1] / c.s * s0); hi = Math.max(hi, p[1] / c.s * s0); }); });
-  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; return pl + Math.max(0, Math.min(90, m)) / 90 * (W - pl - pr); }
+  var two = series.some(function(c){ return (c.pts || []).some(function(p){ return p[0] >= '13:00'; }); });   // 오후가 있으면 왼쪽 절반 오전, 오른쪽 절반 오후
+  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; if (m >= 210) m = 90 + Math.min(90, m - 210); else m = Math.max(0, Math.min(90, m)); return pl + m / (two ? 180 : 90) * (W - pl - pr); }
   function ty(v){ return pt + (hi - v) / (hi - lo) * (H - pt - pb); }
   var g = '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ty(s0) + '" y2="' + ty(s0) + '" stroke="var(--muted)" stroke-dasharray="3 4" opacity=".6"/>';
   series.forEach(function(c){
@@ -502,7 +503,7 @@ function renderAB(L, S){
     $('c-pos').innerHTML = c && c.positions && c.positions.length ? c.positions.map(function(p){ return '<div class="mono" style="font-size:12.5px">' + esc(p.name) + ' ' + p.qty + '주 · ' + won(p.entry) + '→' + won(p.price) + ' <span class="' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>'; }).join('') : '<p class="empty">C 보유 없음</p>';
     $('c-tr').innerHTML = tradeTable(c ? c.trades || [] : []);
     var lb = c && c.lab;
-    $('c-lab').innerHTML = lb ? '<div style="overflow-x:auto"><table class="tbl"><tr><th>C 사는 방법</th><th>지금 규칙</th><th>신호</th><th>짧게</th><th>기본</th><th>길게</th><th>추적</th><th>끝까지</th></tr>' +
+    $('c-lab').innerHTML = lb ? '<div style="overflow-x:auto"><table class="tbl"><tr><th>C 사는 방법(' + esc(lb.session || '오전') + ')</th><th>지금 규칙</th><th>신호</th><th>짧게</th><th>기본</th><th>길게</th><th>추적</th><th>끝까지</th></tr>' +
       Object.keys(lb.plan).map(function(m){ var p = lb.plan[m], t = lb.total[m];
         return '<tr><td>' + esc(m) + '</td><td>' + (p.on ? esc(p.exit) + ' 팔기' : '쉬는 중') + '</td><td>' + (t ? t.n + '건·' + t.days + '일' : '0건') + '</td>' +
           ['짧게','기본','길게','추적','끝까지'].map(function(e){ var v = t ? t.exits[e] : null; return '<td class="' + (v == null ? '' : cls(v)) + '">' + (v == null ? '—' : sgn(v) + '%') + '</td>'; }).join('') + '</tr>'; }).join('') +
@@ -539,7 +540,7 @@ function load(){
     LIVE = r[0]; STATE = r[1];
     render();
     var h = new Date(Date.now() + 9 * 3600e3), hm = h.getUTCHours() * 100 + h.getUTCMinutes();
-    var busy = hm >= 950 && hm <= 1140 && h.getUTCDay() >= 1 && h.getUTCDay() <= 5;
+    var busy = hm >= 950 && hm <= 1505 && h.getUTCDay() >= 1 && h.getUTCDay() <= 5;
     setTimeout(load, busy ? 30000 : 300000);
   });
 }
