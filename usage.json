@@ -1,0 +1,24 @@
+{
+ "runs": [
+  {
+   "date": "2026-12-09",
+   "noon_tokens": 14000,
+   "morning_tokens": 10000,
+   "method": "글자수 추정"
+  },
+  {
+   "date": "2026-12-10",
+   "noon_tokens": 20000,
+   "morning_tokens": 10000,
+   "method": "글자수 추정"
+  },
+  {
+   "date": "2026-12-11",
+   "noon_tokens": 26000,
+   "morning_tokens": 10000,
+   "method": "글자수 추정"
+  }
+ ],
+ "weekly_budget_tokens": null,
+ "calib": "12/9부터 기록 시작(12/8 미기록). 글자수÷2 추정은 시스템 프롬프트를 빼서 실제보다 적게 잡힐 수 있어요. 설정 > 사용량의 주간 %를 알려 주시면 weekly_budget_tokens 를 맞춥니다."
+}
