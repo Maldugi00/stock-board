@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C 실험 · 주식 관제 보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* C 실험 화면: 단타 실험의 C(탐색) 계좌만 따로 모아 보여 준다. 표시 전용이며 매매 규칙·기록은 바꾸지 않는다.
+   위에서부터 지금 상태 → 하루 운영 흐름 → 규칙이 정해지기까지 → 방법별 성적표 → 후보 출처·시간대 → 미국장 반영 → 오늘 매매 → 날짜별 결과 → 바뀐 규칙 → 전체 규칙.
+   본 사이트와 같은 어두운 관제실 테마. 상승 빨강, 하락 파랑(국내 관례). */
+:root{
+  color-scheme: dark;
+  --bg:#07090c; --panel:#0d1116; --panel-2:#131922; --line:#1c242f; --ink:#cfd6df; --muted:#78828f;
+  --accent:#c2673a; --teal:#56a595; --blue:#6288bd; --amber:#bf9a5a; --up:#c9545d; --down:#4f7fc2;
+  --font-display:"Black Han Sans","IBM Plex Sans KR",sans-serif;
+  --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:24px}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-family:var(--font-mono);font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+h1,h2,h3{margin:0;text-wrap:balance}
+h2{font-size:17px;font-weight:700}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.read{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.65;border-left:2px solid var(--c,var(--line));padding-left:10px}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--muted)}
+.sw{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px}
+.sw a{font-size:13px;padding:5px 11px;border-radius:999px;color:#aab3bf;text-decoration:none;white-space:nowrap}
+.sw a[aria-current=page]{background:rgba(194,103,58,.14);color:var(--accent)}
+.toprow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.test{border:1px dashed var(--amber);color:var(--amber);border-radius:10px;padding:8px 12px;font-size:13px}
+.empty{font-size:13px;color:var(--muted);padding:6px 0;margin:0}
+
+/* 머리 */
+.hero{display:grid;gap:12px}
+.hero .t{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero h1{font-family:var(--font-display);font-weight:400;font-size:26px;letter-spacing:.01em}
+.hero h1 small{font-family:var(--font-body);font-size:13px;color:var(--teal);font-weight:600;margin-left:6px;letter-spacing:0}
+.chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.chip.live{color:var(--teal)} .chip.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;animation:blink 1.4s infinite}
+.chip.idle{color:var(--muted)} .chip.done{color:var(--amber)}
+@keyframes blink{50%{opacity:.25}}
+.nums{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px}
+.num{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.num .k{font-size:11.5px;color:var(--muted)}
+.num .v{font-family:var(--font-mono);font-size:clamp(14px,4.2vw,19px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num .s{font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now{border:1px solid rgba(86,165,149,.35);background:rgba(86,165,149,.06);border-radius:12px;padding:12px;font-size:13.5px}
+.now b{color:var(--teal);font-size:12.5px;display:block;margin-bottom:2px}
+
+/* 하루 운영 흐름 */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.node{position:relative;text-align:center;padding:9px 3px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);font-size:11px;color:var(--muted);transition:all .4s;min-width:0}
+.node b{display:block;font-size:12px;color:#aab3bf;font-weight:600;margin-bottom:2px;word-break:keep-all}
+.node .c{display:block;font-family:var(--font-mono);font-size:13px;color:var(--ink)}
+.node .e{display:block;font-family:var(--font-mono);font-size:10.5px}
+.node .n{display:block;margin-top:3px;font-size:11.5px;color:#aab3bf}
+.node.on{border-color:var(--teal);color:var(--ink);background:rgba(86,165,149,.10);box-shadow:0 0 0 1px rgba(86,165,149,.35),0 0 18px rgba(86,165,149,.22)}
+.node.on b{color:var(--teal)}
+.node.on::after{content:"";position:absolute;inset:-4px;border-radius:15px;border:1px solid var(--teal);animation:ring 1.8s infinite;opacity:0}
+.node.past b{color:var(--amber)}
+@keyframes ring{0%{opacity:.7;transform:scale(.96)}100%{opacity:0;transform:scale(1.08)}}
+.beat{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);margin-top:8px;font-family:var(--font-mono)}
+
+/* 오전·오후 고르기 */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;gap:2px}
+.seg button{border:0;background:none;font-size:12.5px;padding:3px 12px;border-radius:999px;color:#aab3bf}
+.seg button[aria-pressed=true]{background:rgba(86,165,149,.16);color:var(--teal)}
+
+/* 진행도 */
+.prog{display:grid;gap:12px}
+.pg .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.pg .h b{font-size:14.5px}
+.pg .h .st{font-size:12px;white-space:nowrap}
+.pg .sub{font-size:12px;color:var(--muted);margin-top:1px}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.bar{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+.bar .tr{height:6px;border-radius:3px;background:var(--panel-2);overflow:hidden;margin-top:3px;border:1px solid var(--line)}
+.bar .tr i{display:block;height:100%;background:var(--teal);border-radius:3px;transition:width .6s}
+.bar.full .tr i{background:var(--amber)}
+.st.on{color:var(--teal)} .st.off{color:var(--muted)} .st.wait{color:#aab3bf} .st.set{color:var(--amber)}
+
+/* 성적표 */
+.grid{width:100%;border-collapse:separate;border-spacing:3px;font-size:12px;table-layout:fixed}
+.grid th{font-weight:500;color:var(--muted);font-size:11px;padding:2px 0;text-align:center}
+.grid th:first-child{text-align:left;width:52px}
+.grid td{text-align:center;font-family:var(--font-mono);padding:7px 0;border-radius:7px;background:var(--panel-2);border:1px solid transparent;white-space:nowrap}
+.grid td:first-child{text-align:left;font-family:var(--font-body);background:none;padding-left:2px;font-size:12.5px}
+.grid td.cur{border-color:var(--teal)}
+.grid td.best{box-shadow:inset 0 0 0 1px var(--amber)}
+.grid td small{display:block;font-size:9.5px;color:var(--muted);font-family:var(--font-body)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-2px}
+
+/* 표 */
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{font-weight:500;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl td.r,.tbl th.r{text-align:right;font-family:var(--font-mono)}
+.tag{font-size:10.5px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--teal);margin-right:4px;white-space:nowrap}
+.tag.pm{color:var(--amber)}
+
+/* 막대 비교 */
+.hb{display:grid;gap:5px}
+.hb .row{display:grid;grid-template-columns:104px 1fr 52px;gap:8px;align-items:center;font-size:12.5px}
+.hb .row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.hb .row .nm small{display:block;font-size:10.5px;color:var(--muted);font-weight:400}
+.hb .row .nm.cur{color:var(--teal);font-weight:600}
+.hb .trk{position:relative;height:12px;background:var(--panel-2);border-radius:3px}
+.hb .trk .z{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted);opacity:.6}
+.hb .trk i{position:absolute;top:2px;bottom:2px;border-radius:2px}
+.hb .vv{font-family:var(--font-mono);text-align:right;font-size:12px}
+
+/* 보유 */
+.pc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel-2);margin-bottom:8px}
+.pc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pc .m{font-size:12px;color:var(--muted);margin-top:2px}
+
+/* 날짜별 */
+.days{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.days li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:baseline;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-size:13px}
+.days .d{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.days .p{font-family:var(--font-mono);font-weight:600;text-align:right}
+.days .x{grid-column:1 / -1;font-size:11.5px;color:var(--muted)}
+.chg{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12.5px}
+.chg li{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.chg .d{font-family:var(--font-mono);color:var(--muted);font-size:11.5px}
+details summary{cursor:pointer;color:#aab3bf;font-size:14px}
+details ul{font-size:13px;color:#aab3bf;padding-left:18px}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
+@media (max-width:380px){.sw a{padding:5px 8px;font-size:12.5px}.grid{font-size:11px}.hb .row{grid-template-columns:92px 1fr 48px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="toprow"><nav class="sw" aria-label="화면 전환"><a href="./">국내</a><a href="us.html">미국</a><a href="danta.html">단타 실험</a><a href="danta-c.html" aria-current="page">C 실험</a></nav></div>
+    <div class="test" id="test" hidden>시험용 가짜 시세로 돌린 화면이에요. 실제 기록이 아니에요.</div>
+    <div class="t"><h1>C 실험<small>탐색 계좌</small></h1><span class="chip idle" id="chip">불러오는 중</span><span class="eyebrow" id="dayn"></span></div>
+    <div class="nums">
+      <div class="num"><div class="k">C 자산</div><div class="v" id="eq">—</div><div class="s flat">시작 10,000,000원</div></div>
+      <div class="num"><div class="k">오늘</div><div class="v" id="dr">—</div><div class="s" id="dr-s" style="white-space:normal;line-height:1.35"></div></div>
+      <div class="num"><div class="k">누적</div><div class="v" id="cr">—</div><div class="s flat" id="cr-s"></div></div>
+    </div>
+    <div class="now" id="now"><b>지금 C는</b><span>불러오는 중이에요.</span></div>
+  </header>
+
+  <section aria-labelledby="h-flow">
+    <div class="sec-head"><h2 id="h-flow">하루 운영 흐름</h2><span class="eyebrow" id="upd"></span></div>
+    <div class="panel">
+      <div class="flow" id="flow">
+        <div class="node" data-s="scan"><b>후보</b><span class="c">09:45</span><span class="e">고르기</span><span class="n" id="f-scan">—</span></div>
+        <div class="node" data-s="am"><b>오전</b><span class="c">10:00</span><span class="e">~11:30</span><span class="n" id="f-am">—</span></div>
+        <div class="node" data-s="rest"><b>정리</b><span class="c">11:30</span><span class="e">~13:30</span><span class="n" id="f-rest">규칙 점검</span></div>
+        <div class="node" data-s="pm"><b>오후</b><span class="c">13:30</span><span class="e">~15:00</span><span class="n" id="f-pm">—</span></div>
+        <div class="node" data-s="end"><b>기록</b><span class="c">15:00</span><span class="e">하루 합계</span><span class="n" id="f-end">—</span></div>
+      </div>
+      <div class="beat"><span id="beat-l"></span><span id="beat-r"></span></div>
+      <p class="read" style="--c:var(--teal)">오전에는 11:20까지, 오후에는 14:40까지 새로 사고, 11:30·15:00에 남은 보유를 모두 정리해요. 동시에 10종목까지, 한 종목에 자산의 1/10을 넣고(간밤 미국장에 따라 50~100%), 오전·오후 각각 -4%면 그 시간대는 마감해요. 화면은 1~5분쯤 늦게 따라올 수 있어요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-prog">
+    <div class="sec-head"><h2 id="h-prog">규칙이 정해지기까지</h2><div class="seg" role="group" aria-label="시간대 고르기"><button data-s="오전" aria-pressed="true">오전</button><button data-s="오후" aria-pressed="false">오후</button></div></div>
+    <div class="panel">
+      <div class="prog" id="prog"></div>
+      <p class="read" style="--c:var(--amber)">C는 규칙을 미리 정하지 않고 기록으로 만들어요. 사는 방법마다 같은 시간대 기록이 <b>3일·20건</b>을 넘으면 다섯 가지 파는 방법 중 평균이 가장 좋은 것으로 바꾸고, 그것도 손실이면 그 사는 방법은 쉬어요(최소 하나는 유지). 바뀐 규칙은 그 시간대 매매가 끝난 뒤 정해지고, 다음 매매부터 적용돼요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-grid">
+    <div class="sec-head"><h2 id="h-grid">사는 방법 × 파는 방법 성적표</h2><span class="eyebrow" id="grid-n"></span></div>
+    <div class="panel">
+      <div style="overflow-x:auto"><table class="grid" id="grid"></table></div>
+      <div class="legend"><span><i style="border:1px solid var(--teal)"></i>지금 쓰는 파는 방법</span><span><i style="box-shadow:inset 0 0 0 1px var(--amber)"></i>지금까지 가장 좋은 칸</span></div>
+      <p class="read">신호 하나를 다섯 가지로 팔았다면 평균 몇 %였는지예요(수수료·세금 포함). 자리가 차서 실제로 못 산 신호도 모두 들어가요. 짧게 -0.7%/+1% · 기본 -1%/+1.5% · 길게 -1.5%/+3% · 추적 -1%, +1.5% 넘으면 최고가에서 0.8% 밀릴 때 · 끝까지 -3%, 마감까지.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-src">
+    <div class="sec-head"><h2 id="h-src">어디서 찾은 후보가 나았나</h2><span class="eyebrow" id="src-n"></span></div>
+    <div class="panel">
+      <div class="hb" id="src"></div>
+      <div style="margin-top:14px;font-size:13px;color:#aab3bf">시간대별</div>
+      <div class="hb" id="tod" style="margin-top:6px"></div>
+      <p class="read" style="--c:var(--blue)">'기본' 팔기(-1%/+1.5%)로 팔았다고 쳤을 때 신호 한 건의 평균이에요. 끝난 시간대의 기록만 들어가고, 매매 중인 시간대는 끝난 뒤 더해져요. 건수가 적을 때는 한두 건에 크게 흔들려요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-us">
+    <div class="sec-head"><h2 id="h-us">간밤 미국장 반영</h2><span class="eyebrow" id="us-n"></span></div>
+    <div class="panel">
+      <div id="us-now" style="font-size:13px;margin-bottom:10px"></div>
+      <div class="hb" id="us"></div>
+      <div class="bars" id="us-prog" style="margin-top:12px"></div>
+      <p class="read" style="--c:var(--amber)">지금은 '종합' 방식이에요. 필라델피아 반도체 50%·나스닥 30%·S&amp;P500 20%를 섞어 +1% 이상이면 강세(한 종목 금액 100%), -1% 이하면 약세(50%), 그 사이는 보통(80%)으로 넣고, 강세 테마 종목을 먼저 사요. 여덟 가지 방식을 같은 신호로 비교해서 <b>8일·60건</b>이 쌓인 뒤 종합보다 0.1%p 이상 나은 방식이 있으면 그 방식으로 바꿔요. 미국장이 하루 내내 같으니 하루 치로는 차이가 거의 안 나요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-tr">
+    <div class="sec-head"><h2 id="h-tr">오늘 C 매매</h2><span class="eyebrow" id="tr-sum"></span></div>
+    <div class="panel">
+      <div id="pos"></div>
+      <div id="by-m" style="font-size:12.5px;margin-bottom:8px"></div>
+      <div style="overflow-x:auto"><table class="tbl" id="tr"></table></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-days">
+    <div class="sec-head"><h2 id="h-days">날짜별 C 결과</h2><span class="eyebrow" id="days-n"></span></div>
+    <div class="panel">
+      <div id="total"></div>
+      <ul class="days" id="days"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-chg">
+    <div class="sec-head"><h2 id="h-chg">C 규칙이 바뀐 기록</h2></div>
+    <div class="panel"><ul class="chg" id="chg"></ul></div>
+  </section>
+
+  <section aria-labelledby="h-rule">
+    <details class="panel">
+      <summary id="h-rule">C 규칙 전체 보기</summary>
+      <ul>
+        <li>돈은 가상, 시세는 한국투자증권 실제 시세예요. 주문은 넣지 않아요. A·B와 같은 작업에서 같은 시세로 돌아가요.</li>
+        <li>시작: 12월 10일 1,000만원. 12월 10일 하루는 주도주 돌파 규칙이었고, 12월 11일부터 탐색 계좌예요.</li>
+        <li>후보: 내 종목·관심 종목·거래대금 상위에 더해, 장중에 아침 뉴스(최대 3)·강세 테마(4)·당일 급등(5)·거래량 급증(4)·장중 보충(5)을 계속 찾아 넣어요.</li>
+        <li>사는 방법: 돌파(박스 고가 위 1.5% 안쪽, VWAP 위) · 눌림(2% 이상 오른 종목이 VWAP 근처로 내려왔다 반등) · 급등(5분 안에 0.8% 이상 오르며 신고가) · 반등(VWAP보다 1.5% 넘게 빠졌다 0.5% 회복). 종목·방법마다 하루 2번, 한 번 사면 10분 쉼.</li>
+        <li>처음 파는 방법: 돌파·급등 → 추적, 눌림·반등 → 기본. 기록이 3일·20건 넘게 쌓이면 시간대별로 바뀌어요.</li>
+        <li>자리: 동시에 10종목, 한 종목에 자산의 1/10 × 미국장 비율. 강세 테마 종목부터 사요.</li>
+        <li>시간: 오전 10:00~11:30(새로 사기 11:20까지), 오후 13:30~15:00(14:40까지). 오후의 박스는 13:30까지의 오늘 고가·저가예요.</li>
+        <li>안전장치: 오전·오후 각각 -4%면 마감, 11:30·15:00 정리. 장세에 따라 쉬는 날은 없어요(약한 하락 날에도 10종목 그대로).</li>
+        <li>비용: 수수료 사고팔 때 각 0.015%, 매도 거래세 0.20%(ETF 면제), 체결은 1호가 불리하게.</li>
+      </ul>
+    </details>
+  </section>
+
+  <footer>실험 기록이며 수익을 보장하지 않습니다. 실제 체결은 호가·체결 순서 때문에 이 기록과 다를 수 있어요.</footer>
+</div>
+
+<script>
+var Q = new URLSearchParams(location.search);
+var LOCAL = /^(localhost|127\.)/.test(location.hostname);
+var BR = Q.get('test') === '1' ? 'danta-test' : 'danta';
+var BASE = LOCAL ? (BR === 'danta' ? 'danta_out/' : 'danta_test/') : 'https://raw.githubusercontent.com/Maldugi00/stock-board/' + BR + '/';
+var START = 10000000;
+var BUYS = ['돌파', '눌림', '급등', '반등'];
+var EXITS = ['짧게', '기본', '길게', '추적', '끝까지'];
+var FIRST = {'돌파': '추적', '눌림': '기본', '급등': '추적', '반등': '기본'};
+var LAB_DAYS = 3, LAB_N = 20, US_DAYS = 8, US_N = 60, US_EDGE = 0.1;
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function won(n){ return n == null ? '—' : Math.round(n).toLocaleString('ko-KR'); }
+function sgn(n, d){ return n == null || isNaN(n) ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(d == null ? 2 : d); }
+function cls(n){ return n > 0 ? 'up' : n < 0 ? 'down' : 'flat'; }
+function get(url){ return fetch(url + '?t=' + Math.floor(Date.now() / 30000), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }); }
+function kst(){ return new Date(Date.now() + 9 * 3600e3); }
+function todayKey(){ return kst().toISOString().slice(0, 10); }
+function hmNow(){ var h = kst(); return h.getUTCHours() * 100 + h.getUTCMinutes(); }
+function avg(a){ return a.length ? a.reduce(function(s, x){ return s + x; }, 0) / a.length : null; }
+function r2(x){ return x == null ? null : Math.round(x * 100) / 100; }
+
+var LIVE = null, STATE = null, LAB = null, SESS = null, SHOW_ALL = false;
+
+// ── 기록 계산 (scripts/danta.py 의 lab_stats · lab_rules · US_TESTS 와 같은 식) ──
+function labStats(rows){
+  var out = {};
+  BUYS.forEach(function(m){
+    var x = rows.filter(function(r){ return r.m === m; });
+    if (!x.length) return;
+    var ex = {}, ds = {};
+    x.forEach(function(r){ ds[r.d] = 1; });
+    EXITS.forEach(function(e){ ex[e] = r2(avg(x.map(function(r){ return r.v[e]; }))); });
+    out[m] = {n: x.length, days: Object.keys(ds).length, exits: ex};
+  });
+  return out;
+}
+function labRules(st){
+  var rules = {}, score = {};
+  BUYS.forEach(function(m){
+    var s = st[m];
+    rules[m] = {on: true, exit: FIRST[m]}; score[m] = 0;
+    if (s && s.days >= LAB_DAYS && s.n >= LAB_N){
+      var e = EXITS.reduce(function(b, k){ return s.exits[k] > s.exits[b] ? k : b; }, EXITS[0]);
+      score[m] = s.exits[e]; rules[m] = {on: score[m] > 0, exit: e};
+    }
+  });
+  if (!BUYS.some(function(m){ return rules[m].on; })) rules[BUYS.reduce(function(b, k){ return score[k] > score[b] ? k : b; }, BUYS[0])].on = true;
+  return rules;
+}
+function lvl(x){ return x == null ? 1 : x >= 1 ? 1 : x <= -1 ? 0.5 : 0.8; }
+function strong(r){ return ((r.usv || {}).score || 0) >= 1; }
+var US_TESTS = {
+  '종합': function(r){ return lvl(r.usv.score); },
+  '미반영': function(){ return 1; },
+  '반도체만': function(r){ return lvl(r.usv.sox); },
+  '나스닥만': function(r){ return lvl(r.usv.nasdaq); },
+  '거꾸로': function(r){ return strong(r) ? 0.5 : lvl(r.usv.score) === 0.5 ? 1 : 0.8; },
+  '국내 확인': function(r){ return strong(r) ? (r.kr ? 1 : 0.5) : lvl(r.usv.score); },
+  '늦게 사기': function(r){ return strong(r) ? (r.t < '10:30' ? 0 : 1) : lvl(r.usv.score); },
+  '테마 위주': function(r){ return strong(r) ? (r.th ? 1 : 0.3) : lvl(r.usv.score); }
+};
+var US_NOTE = {'종합': '세 지수 섞어서', '미반영': '언제나 100%', '반도체만': '반도체 지수만', '나스닥만': '나스닥만', '거꾸로': '강세일 때 줄임',
+  '국내 확인': '강세라도 국내 지수 확인', '늦게 사기': '강세 날 10:30 뒤에만', '테마 위주': '강세 날 테마만 크게'};
+function usStats(rows){
+  rows = rows.filter(function(r){ return r.usv && Object.keys(r.usv).length; });
+  var ds = {}; rows.forEach(function(r){ ds[r.d] = 1; });
+  var out = {n: rows.length, days: Object.keys(ds).length, avg: {}};
+  Object.keys(US_TESTS).forEach(function(k){
+    var w = rows.map(US_TESTS[k]), sw = w.reduce(function(a, b){ return a + b; }, 0);
+    if (rows.length && sw >= 0.2 * rows.length) out.avg[k] = r2(rows.reduce(function(a, r, i){ return a + w[i] * r.v['기본']; }, 0) / sw);
+  });
+  return out;
+}
+
+// ── 화면 ──
+function isToday(d){ return d === todayKey() || (LIVE && LIVE.fake); }
+function cLive(){ return LIVE && isToday(LIVE.date) && LIVE.c ? LIVE.c : null; }
+function liveSess(){ var c = cLive(); return c && c.lab ? c.lab.session || '오전' : null; }
+
+// 오늘 C가 어디쯤인지: wait / scan / am / rest / pm / end / off
+function phase(){
+  var c = cLive(), hm = hmNow(), wd = kst().getUTCDay(), s = liveSess();
+  if (LIVE && LIVE.fake) hm = +(String(LIVE.updated || '').slice(11, 16).replace(':', '')) || hm;
+  if (!c){
+    if (LIVE && isToday(LIVE.date)) return LIVE.status === '휴장' ? 'off' : hm < 945 ? 'wait' : 'scan';
+    return (wd === 0 || wd === 6) ? 'off' : hm < 945 ? 'wait' : hm < 1500 ? 'scan' : 'off';
+  }
+  if (LIVE.status === '휴장') return 'off';
+  if (s === '오후') return c.status === '운영 중' ? 'pm' : 'end';
+  if (LIVE.stage === 'scan' || LIVE.stage === 'wait' || hm < 1000) return 'scan';
+  if (c.status === '운영 중' && hm < 1131) return 'am';
+  return hm >= 1500 ? 'end' : 'rest';
+}
+
+function lastDay(){ var D = (STATE && STATE.c_days) || []; return D.length ? D[D.length - 1] : null; }
+
+function dayNums(){
+  var c = cLive(), ld = lastDay(), t = todayKey(), s = liveSess();
+  var o = {eq: STATE ? STATE.c_equity : null, am: null, pm: null, today: null, start: null};
+  if (ld && isToday(ld.date)){ o.am = ld.am_pct != null ? ld.am_pct : ld.pct; o.pm = ld.pm_pct != null ? ld.pm_pct : null; o.start = ld.start; }
+  if (c){
+    o.eq = c.equity;
+    if (s === '오후'){ var pmStart = ld && isToday(ld.date) ? (ld.am_pct != null ? null : ld.end) : null;
+      if (o.pm == null && pmStart) o.pm = (c.equity / pmStart - 1) * 100;
+      o.start = c.start; }
+    else { if (o.am == null) o.am = c.ret; o.start = c.start; }
+    o.today = o.start ? (o.eq / o.start - 1) * 100 : c.ret;
+  } else if (ld && isToday(ld.date)) o.today = ld.pct;
+  return o;
+}
+
+function render(){
+  var c = cLive(), S = STATE || {c_days: []}, ph = phase(), D = S.c_days || [];
+  $('test').hidden = !(LIVE && LIVE.fake);
+  var label = {wait: '오늘 운영 대기', scan: '후보 찾는 중', am: '오전 매매 중', rest: '오전 끝 · 오후 대기', pm: '오후 매매 중', end: '오늘 마감', off: '쉬는 날'}[ph];
+  if (ph === 'end' && liveSess() !== '오후') label = '오늘 마감 (오후 기록 없음)';
+  $('chip').textContent = label;
+  $('chip').className = 'chip ' + (ph === 'am' || ph === 'pm' ? 'live' : ph === 'end' || ph === 'rest' ? 'done' : 'idle');
+  var ran = D.some(function(d){ return isToday(d.date); });
+  var n = D.length + (c && !ran ? 1 : 0);
+  var nx = D.filter(function(d){ return d.date >= '2026-12-11'; }).length + (c && !ran ? 1 : 0);
+  $('dayn').textContent = (n || 1) + '일차 · 탐색 ' + (nx || 1) + '일차';
+
+  var o = dayNums();
+  $('eq').textContent = won(o.eq);
+  $('dr').textContent = o.today == null ? '—' : sgn(o.today) + '%'; $('dr').className = 'v ' + cls(o.today);
+  $('dr-s').innerHTML = '오전 <span class="' + cls(o.am) + '">' + (o.am == null ? '—' : sgn(o.am, 2) + '%') + '</span><br>오후 <span class="' + cls(o.pm) + '">' + (o.pm == null ? '—' : sgn(o.pm, 2) + '%') + '</span>';
+  var cr = o.eq ? (o.eq / START - 1) * 100 : null;
+  $('cr').textContent = cr == null ? '—' : sgn(cr) + '%'; $('cr').className = 'v ' + cls(cr);
+  $('cr-s').textContent = D.length ? '12/10부터 ' + D.length + '일' : '';
+  if (!SESS) SESS = liveSess() || (hmNow() >= 1320 && hmNow() < 1530 ? '오후' : '오전');
+  renderNow(ph, o);
+  renderFlow(ph);
+  renderSeg();
+  renderProg();
+  renderGrid();
+  renderSrc();
+  renderUS();
+  renderTrades();
+  renderDays();
+  renderChanges();
+}
+
+function renderNow(ph, o){
+  var c = cLive(), ld = lastDay(), T = c ? c.trades || [] : [], w = T.filter(function(t){ return t.pnl > 0; }).length, P = c ? c.positions || [] : [];
+  var t = '';
+  if (ph === 'off') t = '오늘은 매매가 없는 날이에요.' + (ld ? ' 마지막 운영은 ' + ld.date.slice(5).replace('-', '/') + ' (' + sgn(ld.pct) + '%)였어요.' : '');
+  else if (ph === 'wait') t = '09:45에 후보를 찾기 시작해요.';
+  else if (ph === 'scan') t = '후보를 고르고 있어요. 10:00에 오전 매매를 시작해요.';
+  else if (ph === 'am') t = '오전 매매 중이에요. 지금까지 ' + T.length + '번 사고팔았고 ' + w + '번 이익, 지금 ' + P.length + '종목을 들고 있어요. 11:20까지 새로 사요.';
+  else if (ph === 'rest') t = '오전 매매가 끝났어요 (' + sgn(o.am) + '%, ' + T.length + '번 중 ' + w + '번 이익). 오후 1:30에 오전과 따로 만든 규칙으로 다시 시작해요.';
+  else if (ph === 'pm') t = '오후 매매 중이에요. 오전 ' + sgn(o.am) + '%에 이어 오후 ' + sgn(o.pm) + '%, 지금 ' + P.length + '종목을 들고 있어요. 14:40까지 새로 사요.';
+  else if (ph === 'end') t = liveSess() === '오후' ? '오늘 매매가 끝났어요. 오전 ' + sgn(o.am) + '% · 오후 ' + sgn(o.pm) + '%, 합계 ' + sgn(o.today) + '%예요.' : '오전 매매는 ' + sgn(o.am) + '%로 끝났고, 오후 매매 기록은 아직 없어요.';
+  var lb = c && c.lab, info = '';
+  if (lb && lb.us && lb.us.label && lb.us.label !== '모름') info = ' 간밤 미국장은 ' + lb.us.label + '이라 한 종목에 ' + (lb.us.label === '강세' ? '100%' : lb.us.label === '약세' ? '50%' : '80%') + '만 넣어요.';
+  $('now').innerHTML = '<b>지금 C는</b><span>' + esc(t + info) + '</span>';
+}
+
+function renderFlow(ph){
+  var order = ['scan', 'am', 'rest', 'pm', 'end'], ci = order.indexOf(ph), c = cLive(), s = liveSess();
+  document.querySelectorAll('.node').forEach(function(n){
+    var i = order.indexOf(n.dataset.s);
+    n.classList.toggle('on', i === ci && ph !== 'end');
+    n.classList.toggle('past', ci >= 0 && (i < ci || ph === 'end'));
+  });
+  var cands = LIVE && isToday(LIVE.date) ? (LIVE.cands || []) : [];
+  var co = cands.filter(function(x){ return x.c_only; }).length;
+  $('f-scan').textContent = cands.length ? cands.length + '종목' : '—';
+  var T = c ? c.trades || [] : [];
+  var am = T.filter(function(t){ return t.buy_t < '12:00'; }).length, pm = T.length - am;
+  $('f-am').textContent = c ? am + '번' : '—';
+  $('f-pm').textContent = s === '오후' ? pm + '번' : '—';
+  $('f-end').textContent = ph === 'end' ? T.length + '번' : '—';
+  $('upd').textContent = LIVE ? '갱신 ' + String(LIVE.updated || '').slice(5, 16) : '';
+  $('beat-l').textContent = cands.length ? '후보 ' + cands.length + '개' + (co ? ' (C만 보는 후보 ' + co + ')' : '') : '';
+  $('beat-r').textContent = LIVE && LIVE.feed ? LIVE.feed.feed + (LIVE.tick_avg ? ' · ' + LIVE.tick_avg + '초' : '') : '';
+}
+
+function renderSeg(){
+  document.querySelectorAll('.seg button').forEach(function(b){
+    b.setAttribute('aria-pressed', String(b.dataset.s === SESS));
+    b.onclick = function(){ SESS = b.dataset.s; renderSeg(); renderProg(); renderGrid(); };
+  });
+}
+
+// 고른 시간대의 성적·규칙: 매매 중인 시간대는 live 값(오늘 신호 포함), 아니면 lab.json 에서 계산
+function sessData(sess){
+  var c = cLive();
+  if (c && c.lab && (c.lab.session || '오전') === sess && c.lab.total) return {total: c.lab.total, plan: c.lab.plan, live: true};
+  var rows = ((LAB && LAB.rows) || []).filter(function(r){ return (r.s || '오전') === sess; });
+  var st = labStats(rows);
+  var saved = LAB && LAB.rules_by && LAB.rules_by[sess];
+  return {total: st, plan: saved || labRules(st), live: false};
+}
+
+function renderProg(){
+  var sd = sessData(SESS), h = '';
+  var any = BUYS.some(function(m){ return sd.total[m]; });
+  BUYS.forEach(function(m){
+    var t = sd.total[m] || {n: 0, days: 0, exits: {}}, p = sd.plan[m] || {on: true, exit: FIRST[m]};
+    var ready = t.n >= LAB_N && t.days >= LAB_DAYS, left = Math.max(0, LAB_DAYS - t.days);
+    var st, sc;
+    if (!p.on){ st = '쉬는 중'; sc = 'off'; }
+    else if (ready){ st = p.exit + ' 팔기로 확정'; sc = 'set'; }
+    else { st = '기록 모으는 중'; sc = 'wait'; }
+    var best = null;
+    if (t.n) best = EXITS.reduce(function(b, k){ return t.exits[k] > t.exits[b] ? k : b; }, EXITS[0]);
+    var sub = '지금 ' + (p.on ? p.exit + ' 팔기로 매매' : '매매 안 함') +
+      (best ? ' · 지금까지는 ' + best + ' ' + sgn(t.exits[best]) + '%가 가장 나음' : ' · 아직 신호 없음') +
+      (!ready ? (left ? ' · 빨라야 ' + left + '거래일 뒤 결정' : ' · 건수가 차면 결정') : '');
+    h += '<div class="pg"><div class="h"><b>' + esc(m) + '</b><span class="st ' + sc + '">' + st + '</span></div>' +
+      '<div class="sub">' + esc(sub) + '</div><div class="bars">' +
+      bar('기록한 날 ' + t.days + '/' + LAB_DAYS + '일', t.days / LAB_DAYS) + bar('신호 ' + t.n + '/' + LAB_N + '건', t.n / LAB_N) + '</div></div>';
+  });
+  if (!any) h = '<p class="empty">' + (SESS === '오후' ? '아직 오후 매매 기록이 없어요. 12월 11일 13:30이 첫 오후 매매예요.' : '아직 오전 매매 기록이 없어요.') + '</p>' + h;
+  $('prog').innerHTML = h + (sd.live && (phase() === 'am' || phase() === 'pm') ? '<p class="empty" style="font-size:12px">지금 매매 중인 시간대라 오늘 신호까지 함께 셌어요.</p>' : '');
+}
+function bar(label, f){ f = Math.max(0, Math.min(1, f || 0)); return '<div class="bar' + (f >= 1 ? ' full' : '') + '">' + esc(label) + '<div class="tr"><i style="width:' + (f * 100).toFixed(0) + '%"></i></div></div>'; }
+
+function cellBg(v){
+  if (v == null) return '';
+  var a = Math.min(0.55, 0.1 + Math.abs(v) / 2.5 * 0.45);
+  return 'background:' + (v > 0 ? 'rgba(201,84,93,' : 'rgba(79,127,194,') + a.toFixed(2) + ');color:#e6ebf1';
+}
+function renderGrid(){
+  var sd = sessData(SESS), best = null, bv = -1e9, tot = 0;
+  BUYS.forEach(function(m){ var t = sd.total[m]; if (!t) return; tot += t.n; EXITS.forEach(function(e){ if (t.exits[e] != null && t.exits[e] > bv){ bv = t.exits[e]; best = m + '|' + e; } }); });
+  $('grid-n').textContent = SESS + ' · 신호 ' + tot + '건';
+  var h = '<tr><th></th>' + EXITS.map(function(e){ return '<th>' + e + '</th>'; }).join('') + '</tr>';
+  BUYS.forEach(function(m){
+    var t = sd.total[m], p = sd.plan[m] || {on: true, exit: FIRST[m]};
+    h += '<tr><td>' + esc(m) + '<small style="display:block;font-size:10px;color:var(--muted)">' + (t ? t.n + '건' : '0건') + (p.on ? '' : ' · 쉼') + '</small></td>' + EXITS.map(function(e){
+      var v = t ? t.exits[e] : null, k = [];
+      if (p.on && p.exit === e) k.push('cur');
+      if (best === m + '|' + e) k.push('best');
+      return '<td class="' + k.join(' ') + '" style="' + cellBg(v) + '">' + (v == null ? '—' : sgn(v, 2)) + '</td>';
+    }).join('') + '</tr>';
+  });
+  $('grid').innerHTML = h;
+}
+
+function hbars(el, items, cur){
+  var mx = 0.5; items.forEach(function(x){ if (x.v != null) mx = Math.max(mx, Math.abs(x.v)); });
+  $(el).innerHTML = items.length ? items.map(function(x){
+    var w = x.v == null ? 0 : Math.abs(x.v) / mx * 50, l = x.v >= 0 ? 50 : 50 - w;
+    return '<div class="row"><span class="nm' + (x.k === cur ? ' cur' : '') + '">' + esc(x.k) + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</span>' +
+      '<span class="trk"><span class="z"></span><i style="left:' + l.toFixed(1) + '%;width:' + w.toFixed(1) + '%;background:' + (x.v >= 0 ? 'var(--up)' : 'var(--down)') + ';opacity:.8"></i></span>' +
+      '<span class="vv ' + cls(x.v) + '">' + sgn(x.v) + '%</span></div>';
+  }).join('') : '<p class="empty">아직 끝난 기록이 없어요.</p>';
+}
+function groupAvg(rows, keyFn){
+  var g = {};
+  rows.forEach(function(r){ var k = keyFn(r); if (!k) return; (g[k] = g[k] || []).push(r.v['기본']); });
+  return Object.keys(g).map(function(k){ var a = g[k], w = a.filter(function(x){ return x > 0; }).length;
+    return {k: k, v: r2(avg(a)), n: a.length, sub: a.length + '건 · 이익 ' + Math.round(w / a.length * 100) + '%'}; });
+}
+function renderSrc(){
+  var rows = (LAB && LAB.rows) || [];
+  $('src-n').textContent = rows.length ? rows.length + '건' : '';
+  var s = groupAvg(rows, function(r){ return r.src || '모름'; }).sort(function(a, b){ return b.v - a.v; });
+  hbars('src', s);
+  var slots = [['10:00', '10:30'], ['10:30', '11:00'], ['11:00', '11:30'], ['13:30', '14:00'], ['14:00', '14:30'], ['14:30', '15:00']];
+  var t = groupAvg(rows, function(r){ var x = String(r.t || '').slice(0, 5); for (var i = 0; i < slots.length; i++) if (x >= slots[i][0] && x < slots[i][1]) return slots[i][0] + '~'; return null; })
+    .sort(function(a, b){ return a.k < b.k ? -1 : 1; });
+  hbars('tod', t);
+}
+
+function renderUS(){
+  var c = cLive(), lb = c && c.lab, st = usStats((LAB && LAB.rows) || []);
+  if (lb && lb.us_tests && lb.us_tests.n > st.n) st = lb.us_tests;
+  var rule = (lb && lb.us_rule) || '종합';
+  var us = lb && lb.us;
+  $('us-now').innerHTML = us && us.label ? '오늘 간밤 미국장 <b class="' + (us.label === '강세' ? 'up' : us.label === '약세' ? 'down' : '') + '">' + esc(us.label) + '</b>' + (us.text ? ' <span style="color:var(--muted)">(' + esc(us.text) + ')</span>' : '') +
+    ' → 지금 쓰는 방식 <b style="color:var(--teal)">' + esc(rule) + '</b>' + (lb.themes && lb.themes.length ? ' · 강세 테마 ' + esc(lb.themes.join(', ')) : '') : '<span style="color:var(--muted)">오늘 미국장 자료는 10:00 매매 시작 때 붙어요. 지금 쓰는 방식: ' + esc(rule) + '</span>';
+  $('us-n').textContent = st.n ? st.days + '일 · ' + st.n + '건' : '';
+  var items = Object.keys(US_TESTS).map(function(k){ return {k: k, v: st.avg[k], note: US_NOTE[k], sub: US_NOTE[k]}; }).filter(function(x){ return x.v != null; });
+  hbars('us', items, rule);
+  var base = st.avg['종합'], better = items.filter(function(x){ return x.k !== '종합' && base != null && x.v >= base + US_EDGE; });
+  $('us-prog').innerHTML = bar('기록한 날 ' + st.days + '/' + US_DAYS + '일', st.days / US_DAYS) + bar('신호 ' + st.n + '/' + US_N + '건', st.n / US_N) +
+    '<div style="grid-column:1/-1;font-size:12px;color:#aab3bf">' + (st.days >= US_DAYS && st.n >= US_N ? (better.length ? '바꿀 조건이 찼어요. 다음 매매가 끝날 때 가장 나은 방식으로 바뀌어요.' : '조건은 찼지만 종합보다 0.1%p 넘게 나은 방식이 아직 없어요.') :
+      '빨라야 ' + Math.max(0, US_DAYS - st.days) + '거래일 더 쌓여야 비교 결과로 바꿀 수 있어요.') + '</div>';
+}
+
+function tag(t){ var m = /^\[(.+?)\]/.exec(t.buy_why || ''); return m ? m[1] : ''; }
+function renderTrades(){
+  var c = cLive(), T = c ? c.trades || [] : [], P = c ? c.positions || [] : [];
+  var w = T.filter(function(t){ return t.pnl > 0; }).length, sum = T.reduce(function(a, t){ return a + t.pnl; }, 0);
+  $('tr-sum').textContent = T.length ? T.length + '번 · 이익 ' + w + '번' : '';
+  $('pos').innerHTML = P.length ? '<div style="font-size:13px;color:#aab3bf;margin-bottom:6px">지금 들고 있는 종목 ' + P.length + '개 · 현금 ' + won(c.cash) + '원</div>' + P.map(function(p){
+    return '<div class="pc"><div class="h"><b style="font-size:14px">' + esc(p.name) + '</b><span class="mono ' + cls(p.ret) + '">' + sgn(p.ret) + '%</span></div>' +
+      '<div class="m mono">' + p.qty + '주 · ' + won(p.entry) + ' → ' + won(p.price) + ' · ' + String(p.t || '').slice(0, 5) + '</div><div class="m">' + esc(p.why || '') + '</div></div>';
+  }).join('') : '';
+  var by = {};
+  T.forEach(function(t){ var k = tag(t) || '기타'; by[k] = by[k] || {n: 0, w: 0, p: 0}; by[k].n++; if (t.pnl > 0) by[k].w++; by[k].p += t.pnl; });
+  $('by-m').innerHTML = T.length ? '사는 방법별: ' + Object.keys(by).map(function(k){ var b = by[k]; return esc(k) + ' ' + b.n + '번(이익 ' + b.w + ') <b class="' + cls(b.p) + '">' + won(b.p) + '원</b>'; }).join(' · ') +
+    ' <span style="color:var(--muted)">· 합계 </span><b class="' + cls(sum) + '">' + won(sum) + '원</b>' : '';
+  if (!T.length){ $('tr').innerHTML = '<tr><td class="empty">' + (c ? '오늘은 아직 사고판 것이 없어요.' : '오늘 운영이 시작되면 여기에 쌓여요.') + '</td></tr>'; return; }
+  var R = T.slice().reverse(), more = R.length - 8;
+  $('tr').innerHTML = '<tr><th>종목</th><th>시각</th><th class="r">손익</th></tr>' + R.map(function(t, i){
+    var pm = t.buy_t >= '12:00';
+    return '<tr' + (i >= 8 && !SHOW_ALL ? ' hidden' : '') + '><td><span class="tag' + (pm ? ' pm' : '') + '">' + (pm ? '오후 ' : '') + esc(tag(t) || '—') + '</span>' + esc(t.name) +
+      '<div style="font-size:11px;color:var(--muted)">' + esc(t.why) + '</div></td><td class="mono" style="font-size:11.5px;white-space:nowrap">' + t.buy_t.slice(0, 5) + '→' + t.sell_t.slice(0, 5) + '</td>' +
+      '<td class="r ' + cls(t.pnl) + '">' + sgn(t.ret) + '%<div style="font-size:11px">' + won(t.pnl) + '</div></td></tr>';
+  }).join('') + (more > 0 ? '<tr><td colspan="3" style="text-align:center;border:0;padding-top:10px"><button id="tr-more" style="background:none;border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-size:12.5px;color:#aab3bf">' + (SHOW_ALL ? '최근 8번만 보기' : '나머지 ' + more + '번 더 보기') + '</button></td></tr>' : '');
+  if ($('tr-more')) $('tr-more').onclick = function(){ SHOW_ALL = !SHOW_ALL; renderTrades(); };
+}
+
+function renderDays(){
+  var D = (STATE && STATE.c_days) || [];
+  $('days-n').textContent = D.length + '일';
+  if (!D.length){ $('total').innerHTML = ''; $('days').innerHTML = '<li class="empty" style="display:block">첫 운영이 끝나면 쌓여요.</li>'; return; }
+  var pts = [START].concat(D.map(function(d){ return d.end; }));
+  var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), W = 520, H = 70, N = Math.max(10, pts.length - 1);
+  if (hi - lo < START * 0.01){ var m = (hi + lo) / 2; hi = m + START * 0.005; lo = m - START * 0.005; }
+  var x = function(i){ return 8 + i / N * (W - 16); }, y = function(v){ return 6 + (hi - v) / (hi - lo) * (H - 12); };
+  var path = pts.map(function(v, i){ return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join(' ');
+  var last = pts[pts.length - 1];
+  $('total').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" aria-label="C 날짜별 누적 자산"><line x1="8" x2="' + (W - 8) + '" y1="' + y(START) + '" y2="' + y(START) + '" stroke="var(--muted)" stroke-dasharray="3 4" opacity=".6"/>' +
+    '<path d="' + path + '" fill="none" stroke="' + (last >= START ? 'var(--up)' : 'var(--down)') + '" stroke-width="2"/>' +
+    pts.map(function(v, i){ return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.5" fill="var(--ink)"/>'; }).join('') + '</svg>' +
+    '<p class="read" style="--c:var(--teal);margin:2px 0 12px">점선이 시작 1,000만원이에요. 점 하나가 하루 끝 자산이에요.</p>';
+  $('days').innerHTML = D.slice().reverse().map(function(d){
+    var old = d.date < '2026-12-11';
+    return '<li><span class="d">' + d.date.slice(5).replace('-', '/') + '</span><span>' + d.n + '일차' + (old ? ' <span class="tag" style="color:var(--muted)">탐색 전</span>' : '') + '</span>' +
+      '<span class="p ' + cls(d.pct) + '">' + sgn(d.pct) + '%</span>' +
+      '<span class="x">' + (d.am_pct != null ? '오전 ' + sgn(d.am_pct) + '% · 오후 ' + sgn(d.pm_pct) + '% · ' : old ? '주도주 돌파 규칙 · ' : '오전만 · ') +
+      '매매 ' + d.trades + '번 · 이익 ' + d.wins + '번 · 비용 ' + won(d.cost) + '원 · 끝 자산 ' + won(d.end) + '원</span></li>';
+  }).join('');
+}
+
+function renderChanges(){
+  var L = [];
+  ((STATE && STATE.rule_changes) || []).forEach(function(r){ if (/C/.test(r.what)) L.push({d: r.from, w: r.what}); });
+  var lc = (LAB && LAB.changes) || (cLive() && cLive().lab && cLive().lab.changes) || [];
+  lc.forEach(function(r){ L.push({d: r.decided, w: '기록으로 결정 · ' + r.what, auto: true}); });
+  L.sort(function(a, b){ return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  $('chg').innerHTML = L.length ? L.map(function(r){
+    return '<li><span class="d">' + esc(String(r.d || '').slice(5).replace('-', '/')) + '</span><span' + (r.auto ? ' style="color:var(--amber)"' : '') + '>' + esc(r.w.replace(/\s*\((성적은|c\.lab)[^)]*\)/g, '').replace(/\. 정오 분석의.*$/, '')) + '</span></li>';
+  }).join('') + (lc.length ? '' : '<li><span class="d"></span><span style="color:var(--muted)">기록으로 바뀐 규칙은 아직 없어요. 처음 바뀔 수 있는 때는 사는 방법마다 3일·20건이 찬 뒤예요.</span></li>') : '<li class="empty">아직 기록이 없어요.</li>';
+}
+
+function load(){
+  Promise.all([get(BASE + 'live.json'), get(BASE + 'state.json'), get(BASE + 'lab.json')]).then(function(r){
+    LIVE = r[0]; STATE = r[1]; LAB = r[2];
+    render();
+    var h = kst(), hm = h.getUTCHours() * 100 + h.getUTCMinutes();
+    var busy = hm >= 940 && hm <= 1505 && h.getUTCDay() >= 1 && h.getUTCDay() <= 5;
+    setTimeout(load, busy ? 30000 : 300000);
+  });
+}
+load();
+</script>
+</body>
+</html>
