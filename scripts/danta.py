@@ -79,16 +79,20 @@ WRITE_SEC = 1             # live.json 은 1초에 한 번만 쓴다
 PUSH_SEC = 60
 FLAG_SEC = 300            # 실시간일 때도 상한가·VI·정지 여부는 5분마다 조회로 확인
 
+AB_RESTART = "2026-12-15"   # A·B 2차: 이날부터 새 1,000만원으로 다시 시작 (1차 기록은 state["round1"])
+AB2 = {"first_buy": "1030",  # 10:00~10:30 매수 안 함 (그 사이 신호는 '놓친 신호'로 기록)
+       "vwap_max": 0.025,    # VWAP보다 2.5% 넘게 위면 안 삼
+       "confirm": 10}        # 박스 고가 위에서 10초 넘게 버틴 뒤에만 삼
 RULES = {
     "A": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
-          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1115",
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1100",
           "time_stop": None, "protect": None, "lev_max": None, "rank": False, "slots": 5,
-          "weak": {"max_pos": 3, "chase": 0.008}},
+          "weak": {"max_pos": 3, "chase": 0.008}, **AB2},
     "B": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
           "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1100",
           "time_stop": [25, 0.005], "protect": [0.012, 0.006], "lev_max": 1, "rank": True,
           "regime": {"up": [[2.0, 0.05], [1.5, 0.04], [1.0, 0.03]], "down": -1.0}, "slots": 5,
-          "weak": {"max_pos": 3, "chase": 0.008}, "reentry_high": True, "watch2": {"box_w": 0.08, "vwap_gap": 0.025}},
+          "weak": {"max_pos": 3, "chase": 0.008}, "reentry_high": True, "watch2": {"box_w": 0.08}, **AB2},
     "C": {"stop": 0.010, "take": None, "chase": 0.015, "day_target": None, "day_limit": -0.04, "max_pos": 10, "slots": 10,
           "last_buy": "1120", "time_stop": None, "protect": None, "lev_max": None, "rank": True, "wide": True, "explore": True},
 }
@@ -592,6 +596,7 @@ class Book:
         self.ghosts, self.ghost_done = {}, []
         self.ghost_entries = {}
         self.first_px = {}
+        self.above = {}           # 박스 고가 위로 올라선 시각
         self.active = True
         self.status, self.reason_end = "운영 중", ""
         self.peak_ret = 0.0
@@ -685,6 +690,10 @@ class Book:
         prev = self.day.last_px.get(code)
         if not px:
             return False, None, None
+        if px > orh:              # 박스 고가 위에 머문 시간을 잰다
+            self.above.setdefault(code, CLOCK.now().timestamp())
+        else:
+            self.above.pop(code, None)
         if self.entries.get(code, 0) >= MAX_ENTRY_PER_CODE:
             return False, "오늘 끝", "하루 2번 매매함"
         fp = self.first_px.get(code)
@@ -708,6 +717,9 @@ class Book:
             return False, "보류", "VWAP에서 너무 멂"
         if cd.get("upper") and px >= cd["upper"] * 0.95:
             return False, "보류", "상한가 근처"
+        held = CLOCK.now().timestamp() - self.above.get(code, CLOCK.now().timestamp())
+        if r.get("confirm") and held < r["confirm"]:
+            return False, "돌파 확인 중", f"박스 고가 위 {held:.0f}초째 ({r['confirm']}초 버티면 삼)"
         if prev is None or px <= prev:
             return False, "조건 충족", "오름세 확인 기다림"
         if CLOCK.hm() >= r["last_buy"]:
@@ -716,6 +728,8 @@ class Book:
 
     def blocked_by(self, code):
         r, cd = self.r, self.day.cands[code]
+        if r.get("first_buy") and CLOCK.hm() < r["first_buy"]:
+            return f"{r['first_buy'][:2]}:{r['first_buy'][2:]} 전"
         if len(self.pos) >= r["max_pos"]:
             return "자리 없음"
         if r.get("lev_max") and is_lev(cd) and sum(1 for c in self.pos if is_lev(self.day.cands[c])) >= r["lev_max"]:
@@ -739,11 +753,12 @@ class Book:
             flags = []
             if cd.get("orl") and orh / cd["orl"] - 1 > w2["box_w"]:
                 flags.append(f"박스 폭 {(orh/cd['orl']-1)*100:.1f}%")
-            if cd.get("vwap") and px > cd["vwap"] * (1 + w2["vwap_gap"]):
+            if w2.get("vwap_gap") and cd.get("vwap") and px > cd["vwap"] * (1 + w2["vwap_gap"]):
                 flags.append(f"VWAP보다 {(px/cd['vwap']-1)*100:.1f}% 위")
             if flags:
                 self.pos[code]["w2"] = " · ".join(flags)
         self.first_px.setdefault(code, fill)
+        self.above.pop(code, None)
         self.entries[code] = self.entries.get(code, 0) + 1
         self.log("매수", code, f"{qty}주 {fill:,}원 ({cost:,.0f}원) · {why}")
         return True
@@ -1529,7 +1544,12 @@ def main():
                              {"from": "2026-12-11", "what": "C 미국장 대응: 간밤 미국장 강세 100%·보통 80%·약세 50%로 한 종목 금액 조절, 강세 테마 먼저 매수 (성적은 c.lab.by 에서 비교, A·B는 그대로)"},
                              {"from": "2026-12-11", "what": "C 미국장 반영 방식 8가지 동시 비교 (c.lab.us_tests.avg = 방식별 평균 수익률 %, 지금 쓰는 방식 = c.lab.us_rule). 정오 분석의 C 탐색에서 함께 볼 것. 하루 치로는 차이가 거의 안 나므로 날짜가 쌓여야 의미가 있음"}]
     state["rule_changes"].append({"from": "2026-12-15", "what": "A·B·C 판단 간격 약 3.5초 → 0.5초 (실시간 시세일 때). 손절·익절이 더 제때 일어나도록, 조회·저장은 판단과 따로 돌림"})
+    state["rule_changes"].append({"from": AB_RESTART, "what": "A·B 2차 시작 (새 1,000만원): 10:30부터 11:00까지만 매수 · VWAP보다 2.5% 넘게 위면 안 삼 · 박스 고가 위 10초 버틴 뒤 매수 · 10:30 전 신호는 놓친 신호로 기록. 1차(12/8~12/14) 기록은 state.round1"})
     today = CLOCK.now().strftime("%Y-%m-%d")
+    if today >= AB_RESTART and not state.get("round1"):
+        state["round1"] = {k: state.get(k) for k in ("days", "b_days", "equity", "b_equity", "began", "b_began")}
+        state.update(days=[], b_days=[], equity=START_CASH, b_equity=START_CASH, began=None, b_began=None, ab_round=2, ab_from=today)
+        print("A·B 2차 시작: 새 1,000만원")
     if any(d["date"] == today for d in state["days"]):
         print("오늘은 이미 끝났어요.")
         return
