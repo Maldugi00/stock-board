@@ -72,7 +72,10 @@ POOL_N = 60
 MAX_ENTRY_PER_CODE = 2
 COOLDOWN = 600            # 손절·VWAP 이탈한 종목은 10분 쉬었다 본다(초)
 T_SCAN, T_OPEN, T_CLOSE, T_END = "0945", "1000", "1129", "1130"
-TICK_WS, TICK_REST = 3, 15
+TICK_WS, TICK_REST = 0.5, 15   # 실시간이면 0.5초마다 판단 (조회·저장은 옆 실(thread)에서 해서 판단을 막지 않는다)
+TICK_MIN = 0.05           # 한 번 판단한 뒤 최소로 쉬는 시간(초)
+STALE_SEC = 30            # 실시간 체결이 이만큼 없으면 옆에서 조회로 한 번 더 확인
+WRITE_SEC = 1             # live.json 은 1초에 한 번만 쓴다
 PUSH_SEC = 60
 FLAG_SEC = 300            # 실시간일 때도 상한가·VI·정지 여부는 5분마다 조회로 확인
 
@@ -166,16 +169,31 @@ def save(path, obj):
 
 
 _last_push = [0.0]
+_push_lock = threading.Lock()
 
 
 def push(force=False):
-    """기록 가지(danta)에 최신 한 벌을 올린다. (GitHub Actions 안에서만)"""
+    """기록 가지(danta)에 최신 한 벌을 올린다. (GitHub Actions 안에서만)
+    평소에는 옆 실에서 올려 판단을 멈추지 않고, force 이면 앞선 올리기가 끝나길 기다렸다가 바로 올린다."""
     tok, repo = os.environ.get("GH_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if not tok or not repo:
         return
-    if not force and time.time() - _last_push[0] < PUSH_SEC:
+    if force:
+        with _push_lock:
+            _last_push[0] = time.time()
+            _push_now(tok)
+        return
+    if time.time() - _last_push[0] < PUSH_SEC or _push_lock.locked():
         return
     _last_push[0] = time.time()
+
+    def bg():
+        with _push_lock:
+            _push_now(tok)
+    threading.Thread(target=bg, daemon=True).start()
+
+
+def _push_now(tok):
     cmd = ('cd "$D" && rm -rf .git && git init -q -b "$B" && git config user.name "github-actions[bot]" && '
            'git config user.email "41898282+github-actions[bot]@users.noreply.github.com" && git add -A && '
            'git commit -q -m "단타 실험 $(TZ=Asia/Seoul date \'+%Y-%m-%d %H:%M\')" && '
@@ -329,10 +347,11 @@ class RealFeed:
         self.live = None
         self.flags = {}       # code → (조회 시각, 조회 결과)
         self.ws_hits = self.rest_hits = 0
+        self.want, self.want_lock, self.bg = set(), threading.Lock(), None
 
-    def rest(self, code):
+    def rest(self, code, k=None):
         c = self.c
-        js = self.k.get(c.Q + "inquire-price", "FHKST01010100", {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}, f"현재가 {code}")
+        js = (k or self.k).get(c.Q + "inquire-price", "FHKST01010100", {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}, f"현재가 {code}")
         o = (js or {}).get("output") or {}
         if not o or not c.num(o.get("stck_prpr"), int):
             return None
@@ -355,15 +374,60 @@ class RealFeed:
     def live_ok(self):
         return bool(self.live and self.live.state == "연결됨")
 
-    def quote(self, code):
+    def _ask(self, code):
+        with self.want_lock:
+            self.want.add(code)
+        if self.bg is None:       # 조회 전용 실: 판단 실은 조회를 기다리지 않는다
+            self.bg = threading.Thread(target=self._bg_run, daemon=True)
+            self.bg.start()
+
+    def _bg_run(self):
+        k = self.c.Kis(self.k.t)
+        while True:
+            with self.want_lock:
+                code = self.want.pop() if self.want else None
+            if not code:
+                time.sleep(0.1)
+                continue
+            try:
+                self.rest(code, k)
+            except Exception as ex:
+                print("조회 오류:", type(ex).__name__, str(ex)[:100])
+            self.rest_hits += 1
+            self.k.calls += 1
+            self.k.errors.extend(k.errors)
+            k.errors.clear()
+
+    def quote_now(self, code):
+        """준비 단계용: 기다려서라도 지금 시세를 받는다."""
         q = self.live.get(code) if self.live_ok() else None
         if not q:
             self.rest_hits += 1
             return self.rest(code)
-        self.ws_hits += 1
         at, fl = self.flags.get(code, (0, None))
         if not fl or time.time() - at > FLAG_SEC:
             fl = self.rest(code) or fl or {}
+        for k in ("upper", "vi", "halt", "name"):
+            q[k] = fl.get(k) if fl else None
+        return q
+
+    def quote(self, code):
+        """판단에 쓸 시세. 실시간 체결을 먼저 쓰고, 조회는 옆 실에 맡긴다(기다리지 않음)."""
+        now = time.time()
+        live = self.live_ok()
+        w = self.live.get(code, max_age=10 ** 9) if live else None
+        at, fl = self.flags.get(code, (0, None))
+        if not fl or now - at > (FLAG_SEC if live else TICK_REST):
+            self._ask(code)       # 상한가·VI·정지 여부, 또는 실시간이 안 될 때의 시세
+        if w and now - w["at"] > STALE_SEC:
+            self._ask(code)       # 체결이 한동안 없으면 조회로도 확인
+        if w and (not fl or w["at"] >= at):
+            q = w
+            self.ws_hits += 1
+        elif fl:
+            q = dict(fl)
+        else:
+            return None           # 아직 시세가 없다 → 다음 판단 때 본다
         for k in ("upper", "vi", "halt", "name"):
             q[k] = fl.get(k) if fl else None
         return q
@@ -454,6 +518,9 @@ class FakeFeed:
         return {"price": p, "pct": round((p / s["prev"] - 1) * 100, 2), "open": s["prev"], "high": int(max(s["hi"], p)),
                 "low": int(min(s["lo"], p)), "vol": s["vol"], "value": int(s["val"]), "vwap": round(s["val"] / max(1, s["vol"]), 1),
                 "upper": int(s["prev"] * 1.3), "vi": False, "halt": False, "name": ""}
+
+    def quote_now(self, code):
+        return self.quote(code)
 
     def opening_bars(self, code):
         s = self._s(code)
@@ -1029,7 +1096,7 @@ class Day:
         self.cands, self.last_px = {}, {}
         self.events = []
         self.status, self.stage = "준비", "scan"
-        self.ticks, self.t_first = 0, None
+        self.ticks, self.t_first, self._wrote = 0, None, 0.0
         self.A = Book("A", RULES["A"], state["equity"], self)
         self.B = Book("B", RULES["B"], state.get("b_equity", START_CASH), self)
         self.C = LabBook("C", RULES["C"], state.get("c_equity", START_CASH), self, load("lab.json", None) or {"rows": []})
@@ -1058,7 +1125,7 @@ class Day:
         self.pool = pool
         scored = []
         for p in pool:
-            q = self.feed.quote(p["code"])
+            q = self.feed.quote_now(p["code"])
             if not q or q.get("halt"):
                 continue
             if q["price"] < 2000 or not (0.5 <= (q["pct"] or 0) <= 15):
@@ -1174,7 +1241,7 @@ class Day:
     def tick_avg(self):
         if not self.t_first or self.ticks < 2:
             return None
-        return round(minutes_between(self.t_first, ts()) * 60 / (self.ticks - 1), 1)
+        return round(minutes_between(self.t_first, ts()) * 60 / (self.ticks - 1), 2)
 
     def side(self, bk):
         return {"status": ("쉬는 날" if bk.skip else bk.status) if not bk.active or bk.skip else "운영 중", "target": bk.r["day_target"],
@@ -1190,7 +1257,10 @@ class Day:
                      trades=m.trades + self.C.trades, curve=m.curve + self.C.curve)
         return v
 
-    def write(self):
+    def write(self, soon=False):
+        if soon and not FAKE and time.time() - self._wrote < WRITE_SEC:
+            return
+        self._wrote = time.time()
         A, B = self.A, self.B
         save("live.json", {
             "date": self.date, "updated": CLOCK.now().strftime("%Y-%m-%d %H:%M:%S"), "fake": FAKE,
@@ -1352,7 +1422,7 @@ def afternoon(day, feed, state, today):
     am = day.C
     for code, cd in list(day.cands.items()):      # 힘이 빠진 C 전용 후보는 비우고 새로 찾는다
         if cd.get("c_only"):
-            q = feed.quote(code)
+            q = feed.quote_now(code)
             if not q or (q.get("pct") or 0) < 2:
                 del day.cands[code]
                 if getattr(feed, "live", None):
@@ -1374,10 +1444,10 @@ def afternoon(day, feed, state, today):
             day.scout.poll()
         day.step()
         day.stage = "done"
-        day.write()
+        day.write(soon=True)
         push()
         tick = TICK_WS if feed.live_ok() else TICK_REST
-        CLOCK.sleep(tick if FAKE else max(1, tick - (time.time() - t0)))
+        CLOCK.sleep(tick if FAKE else max(TICK_MIN, tick - (time.time() - t0)))
     day.refresh()
     pm.close()
     rep = pm.report(len(state["c_days"]))
@@ -1508,10 +1578,10 @@ def main():
         if FAKE:
             day.scout.poll()
         day.step()
-        day.write()
+        day.write(soon=True)
         push()
         tick = TICK_WS if feed.live_ok() else TICK_REST
-        CLOCK.sleep(tick if FAKE else max(1, tick - (time.time() - t0)))
+        CLOCK.sleep(tick if FAKE else max(TICK_MIN, tick - (time.time() - t0)))
     if CLOCK.hm() < T_CLOSE:
         CLOCK.until(T_CLOSE)
     day.refresh()
