@@ -477,7 +477,9 @@ class Engine:
             err("급등주 목록 조회 실패 (고정 종목만 봄)")
             return
         mp = self.rules.get("min_price", 3)
-        self.movers = [m for m in g if (num(m.get("price")) or 0) >= mp and "." not in m.get("symbol", "")][:8]
+        def plain(sym):   # 워런트(…W·…WS)·권리(…R, .RT)·유닛(…U) 같은 파생 기호는 뺀다
+            return sym.isalpha() and not (len(sym) == 5 and sym[-1] in "WRUZ")
+        self.movers = [m for m in g if (num(m.get("price")) or 0) >= mp and plain(m.get("symbol", ""))][:8]
 
     def refresh_prices(self, t, syms, sess):
         self.snap = self.api.snapshots(syms)
@@ -742,6 +744,8 @@ class Engine:
 
     def place(self, t, sess, side, s, qty, why, m, ex):
         p = self.price(s)
+        if side == "sell":   # 공매도 방지: 가진 수량보다 많이 팔지 않는다
+            qty = min(qty, num((self.broker_pos.get(s) or {}).get("qty")) or 0)
         if not p or qty <= 0:
             return
         a, b = self.quote(s)
