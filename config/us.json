@@ -57,6 +57,12 @@
       "ex": "NAS",
       "name": "오릴리 오토모티브",
       "group": "watch"
+    },
+    {
+      "code": "DTE",
+      "ex": "NYS",
+      "name": "DTE 에너지",
+      "group": "watch"
     }
   ]
 }
