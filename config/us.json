@@ -63,6 +63,12 @@
       "ex": "NYS",
       "name": "DTE 에너지",
       "group": "watch"
+    },
+    {
+      "code": "SO",
+      "ex": "NYS",
+      "name": "서던",
+      "group": "watch"
     }
   ]
 }
