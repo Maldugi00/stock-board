@@ -1,0 +1,81 @@
+name: D 실험 (미국장 공격형)
+
+# Alpaca 모의계좌(D 전용, 시작 $10,000)로 미국장을 사고판다. 주문은 모의 주소로만 나간다.
+# 판단은 scripts/d_engine.py 가 30초마다 하고, Claude 는 쓰지 않는다. 규칙은 config/d_rules.json (매일 아침 점검이 고친다).
+# 평일 17:50 KST 에 시작해 프리(18:00)·정규(23:30)·애프터(06:00~10:00 KST)를 본다.
+# 작업 하나는 6시간까지라 345분마다 다음 작업을 스스로 불러 이어 간다. 기록은 danta-d 가지에 최신 한 벌만 둔다.
+# 연결 점검(check=1)과 이 파일·엔진을 고쳐 올린 때의 점검은 주문 없이 결과만 danta-d-check 가지에 남긴다.
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: "연결만 점검 (1=점검, 주문 없음)"
+        required: false
+        default: "0"
+      chain:
+        description: "이어 받기 표시 (엔진이 씀)"
+        required: false
+        default: "0"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/danta_d.yml
+      - scripts/d_engine.py
+  schedule:                       # 시각은 UTC
+    - cron: "50 8 * * 1-5"        # 평일 17:50 KST
+    - cron: "20 9 * * 1-5"        # 평일 18:20 KST (예비, 이미 돌고 있으면 그 뒤에 이어서 이어 받음)
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  check:
+    if: github.event_name == 'push' || inputs.check == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: danta-d-check
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: 연결 점검 (주문 없음)
+        env:
+          D_ALPACA_KEY_ID: ${{ secrets.D_ALPACA_KEY_ID }}
+          D_ALPACA_SECRET_KEY: ${{ secrets.D_ALPACA_SECRET_KEY }}
+          D_CHECK: "1"
+          D_DIR: d_check
+          D_BRANCH: danta-d-check
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u scripts/d_engine.py
+
+  run:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check != '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    concurrency:
+      group: danta-d
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: 지난 기록 불러오기
+        run: |
+          mkdir -p d_out
+          if git fetch --depth 1 origin danta-d 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C d_out
+          fi
+      - name: 운영
+        id: eng
+        env:
+          D_ALPACA_KEY_ID: ${{ secrets.D_ALPACA_KEY_ID }}
+          D_ALPACA_SECRET_KEY: ${{ secrets.D_ALPACA_SECRET_KEY }}
+          D_DIR: d_out
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u scripts/d_engine.py
+      - name: 다음 작업에 이어 넘기기
+        if: steps.eng.outputs.chain == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run danta_d.yml --ref main -f chain=1

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "updated": "2026-12-15",
+  "note": "첫 판. 정해진 규칙 없이 시작하려고 다섯 방법을 모두 작게 켜 두고, 세 시간대 모두 열어 둔다. 매일 아침 점검에서 기록을 보고 고친다.",
+  "sessions": {"pre": true, "regular": true, "after": true},
+  "max_positions": 3,
+  "position_pct": 25,
+  "daily_stop_pct": -6,
+  "min_price": 3,
+  "movers": true,
+  "ban": [],
+  "extra": [],
+  "strategies": {
+    "GAP":    {"on": true, "exit": "추적", "weight": 1.0, "sessions": ["pre", "regular"]},
+    "ORB":    {"on": true, "exit": "추적", "weight": 1.0, "sessions": ["regular"]},
+    "PULL":   {"on": true, "exit": "기본", "weight": 1.0, "sessions": ["pre", "regular", "after"]},
+    "BOUNCE": {"on": true, "exit": "기본", "weight": 1.0, "sessions": ["pre", "regular", "after"]},
+    "HOLD":   {"on": true, "exit": "끝까지", "weight": 1.0, "sessions": ["regular"]}
+  },
+  "params": {
+    "GAP":    {"min_chg": 4.0, "vol_mult": 1.5, "until": "11:00"},
+    "ORB":    {"range_end": "10:00", "until": "15:00"},
+    "PULL":   {"min_chg": 5.0, "near_vwap": 0.4, "was_above": 2.0},
+    "BOUNCE": {"max_chg": -4.0, "rsi_low": 25},
+    "HOLD":   {"at": "15:45", "min_day": 1.0}
+  },
+  "exits": {
+    "짧게":   {"tp": 2.0, "sl": -1.5},
+    "기본":   {"tp": 4.0, "sl": -2.0},
+    "길게":   {"tp": 8.0, "sl": -4.0},
+    "추적":   {"arm": 2.0, "trail": 2.5, "sl": -3.0},
+    "끝까지": {"sl": -6.0}
+  }
+}
