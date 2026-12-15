@@ -51,6 +51,12 @@
       "name": "앤트로픽",
       "group": "watch",
       "mode": "trend"
+    },
+    {
+      "code": "ORLY",
+      "ex": "NAS",
+      "name": "오릴리 오토모티브",
+      "group": "watch"
     }
   ]
 }
