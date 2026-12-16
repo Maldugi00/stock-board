@@ -14,6 +14,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -94,13 +95,14 @@ def iso(t):
 
 
 def parse_t(s):
-    s = s.replace("Z", "+00:00")
-    if "." in s:
-        head, tail = s.split(".", 1)
-        frac = "".join(ch for ch in tail if ch.isdigit())[:6]
-        zone = tail[len("".join(ch for ch in tail if ch.isdigit())):]
-        s = head + "." + frac + zone
-    return datetime.fromisoformat(s)
+    """Alpaca 시각 문자열(나노초 소수, Z 또는 +hh:mm)을 시간대가 있는 datetime 으로."""
+    m = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)?$", s.strip())
+    if not m:
+        return datetime.fromisoformat(s)
+    zone = m.group(3) or "Z"
+    zone = "+00:00" if zone == "Z" else (zone if ":" in zone else zone[:3] + ":" + zone[3:])
+    frac = "." + (m.group(2) or "0")[:6].ljust(6, "0")
+    return datetime.fromisoformat(m.group(1) + frac + zone)
 
 
 # ───────────────────────── 파일 ─────────────────────────
@@ -964,11 +966,47 @@ def check():
         res["bars_8h"] = len(b.get("QQQ", []))
         res["nasdaq_QQQ"] = api.nasdaq("QQQ")
         res["ok"] = a is not None
+        res["dry"] = dry_run()
     else:
         res["ok"] = False
     save("check.json", res)
     print(json.dumps(res, ensure_ascii=False, indent=1)[:3000])
     push(force=True)
+
+
+class DryApi(Api):
+    """점검용: 실제 시세·계좌를 읽되 주문은 절대 내지 않는다."""
+
+    def submit(self, *a, **k):
+        return {"error": "점검이라 주문 안 함"}
+
+    def cancel(self, oid):
+        pass
+
+
+def dry_run():
+    """실제 시세로 엔진의 한 바퀴(계좌·시세·1분봉·신호·기록)를 주문 없이 돌려 본다."""
+    import traceback
+    try:
+        eng = Engine(DryApi())
+        t = now()
+        eng.tick(t)
+        syms = eng.watch()
+        eng.refresh_movers(t)
+        syms = eng.watch()
+        eng.refresh_prices(t, syms, "regular")
+        eng.refresh_bars(t, syms)
+        sig = eng.signals(t, "regular")
+        for m, s_, why in sig[:5]:
+            eng.track_new(t, "regular", m, s_, why)
+        eng.track_update(t)
+        eng.write(t, None, running=False)
+        fresh = sum(1 for s_ in syms if (eng.last.get(s_) or (0, False))[1])
+        return {"ok": True, "day": eng.today, "cal": bool(eng.cal), "syms": len(syms), "fresh": fresh,
+                "bars": sum(len(v) for v in eng.bars.values()), "prev": len(eng.prev),
+                "signals": [f"{m} {s_}" for m, s_, _ in sig][:10], "movers": [m.get("symbol") for m in eng.movers]}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": traceback.format_exc()[-1500:]}
 
 
 def main():
