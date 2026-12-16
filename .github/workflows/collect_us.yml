@@ -10,6 +10,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   collect:
@@ -40,3 +41,20 @@ jobs:
           git add -A
           git commit -q -m "미국 데이터 갱신 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+      - name: D 실험이 멈춰 있으면 다시 켜기 (GitHub 예약 실행이 빠질 때 대비)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          for st in in_progress queued waiting pending requested; do
+            c=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/danta_d.yml/runs?status=$st&per_page=1" --jq '.total_count' || echo 1)
+            n=$((n + c))
+          done
+          if [ "$n" = "0" ]; then
+            echo "D 실험 작업이 없어 다시 켭니다."
+            gh workflow run danta_d.yml --ref main
+          else
+            echo "D 실험 작업이 돌고 있어요 ($n)."
+          fi

@@ -283,7 +283,7 @@ function render(live, sum, rules, chg, day){
   if (live.status && !live.equity) now = esc(live.status);
   else {
     var p = (live.pos || []).length, o = (live.orders || []).length;
-    now = (live.sess ? SESS_KO[live.sess] + '장이에요. ' : '지금은 거래 시간이 아니에요. ') + '보유 ' + p + '종목' + (o ? ', 주문 대기 ' + o + '건' : '') + ', 지켜보는 신호 ' + (live.trackers || 0) + '개예요.';
+    now = (live.sess ? SESS_KO[live.sess] + '장이에요. ' : '지금은 거래 시간이 아니에요. ' + (live.next_open && live.running ? '다음 장은 ' + esc(live.next_open.slice(5)) + '(한국 시각)에 열려요. ' : '')) + '보유 ' + p + '종목' + (o ? ', 주문 대기 ' + o + '건' : '') + ', 지켜보는 신호 ' + (live.trackers || 0) + '개예요.';
     if (live.stop) now += ' 오늘 손실 한도에 닿아서 새로 사지 않아요.';
     if ((live.errors || []).length) now += ' 최근 문제: ' + esc(live.errors[live.errors.length - 1].m);
   }

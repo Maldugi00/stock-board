@@ -40,6 +40,9 @@ TICK = 30                     # 판단 간격(초)
 PUSH_SEC = 120                # 기록 올리는 간격(초)
 SLIP = 0.1                    # 가상 추적의 체결 불리함(%, 사고팔 때 각각)
 START_CASH = 10000.0
+END_KST = os.environ.get("D_END", "2027-01-15")   # 실험 마지막 날(한국 날짜). 이날 애프터장이 끝나면 더 이어 가지 않는다.
+WAIT_BEFORE = 10              # 프리장 시작 몇 분 전에 깨어날지
+BEAT_SEC = 1800               # 기다리는 동안 상태를 올리는 간격(초)
 ORDER_WAIT = 90               # 지정가 주문이 안 채워지면 취소하는 시간(초)
 DEDUPE_MIN = 20               # 같은 방법·종목 신호를 다시 받지 않는 시간(분)
 
@@ -202,8 +205,8 @@ class Api:
         s, js = self.t("GET", "/v2/positions")
         return js if s == 200 else None
 
-    def calendar(self, day):
-        s, js = self.t("GET", "/v2/calendar?" + urllib.parse.urlencode({"start": day, "end": day}))
+    def calendar(self, day, end=None):
+        s, js = self.t("GET", "/v2/calendar?" + urllib.parse.urlencode({"start": day, "end": end or day}))
         return js if s == 200 else None
 
     def submit(self, sym, side, qty, limit, ext, cid):
@@ -308,8 +311,14 @@ class FakeApi(Api):
     def positions(self):
         return [{"symbol": s, "qty": str(q), "avg_entry_price": str(a), "current_price": str(self._p(s))} for s, (q, a) in self.pos.items()]
 
-    def calendar(self, day):
-        return [{"date": day, "open": "09:30", "close": "16:00", "session_open": "0400", "session_close": "2000"}]
+    def calendar(self, day, end=None):
+        out, d = [], datetime.strptime(day, "%Y-%m-%d")
+        last = datetime.strptime(end or day, "%Y-%m-%d")
+        while d <= last:
+            if d.weekday() < 5:
+                out.append({"date": d.strftime("%Y-%m-%d"), "open": "09:30", "close": "16:00", "session_open": "0400", "session_close": "2000"})
+            d += timedelta(days=1)
+        return out
 
     def submit(self, sym, side, qty, limit, ext, cid):
         self.n += 1
@@ -992,16 +1001,15 @@ def main():
                 last_write = time.time()
                 push()
         c = eng.cal
-        if c is None and eng.today:
-            print(f"{eng.today} 미국장 휴장. 끝냅니다.")
-            break
-        if c and t >= c["sc"] + timedelta(minutes=2):
-            print("오늘 거래 시간 끝.")
-            break
-        if c and t < c["so"] - timedelta(minutes=100):
-            print("장 시작까지 너무 멀어 끝냅니다.")
-            break
-        if not FAKE and time.time() - t0 > RUN_SEC:
+        idle = (c is None and eng.today) or (c and (t >= c["sc"] + timedelta(minutes=2) or t < c["so"] - timedelta(minutes=WAIT_BEFORE + 5)))
+        if idle:
+            if FAKE:
+                print("오늘 거래 시간 끝.")
+                break
+            if not wait_next(eng, t0):
+                break
+            continue
+        if time.time() - t0 > RUN_SEC:
             print("작업 시간 한도. 다음 작업에 넘깁니다.")
             gh_output("chain", "1")
             break
@@ -1011,6 +1019,53 @@ def main():
             time.sleep(max(1, TICK - (time.time() % TICK)))
     eng.write(now(), eng.sess(now()) if eng.cal else None, running=False)
     push(force=True)
+
+
+def next_open(api, t):
+    """t 뒤에 오는 가장 가까운 프리장 시작 시각(동부 시각). 휴장일은 달력에 없어서 저절로 건너뛴다."""
+    d0 = et(t).strftime("%Y-%m-%d")
+    d1 = (et(t) + timedelta(days=10)).strftime("%Y-%m-%d")
+    cal = api.calendar(d0, d1)
+    if cal is None:
+        return None
+    for c in cal:
+        so = c.get("session_open", "0400")
+        base = datetime.strptime(c["date"], "%Y-%m-%d")
+        x = datetime(base.year, base.month, base.day, int(so[:2]), int(so[2:]), tzinfo=ET)
+        if x > t:
+            return x
+    return None
+
+
+def wait_next(eng, t0):
+    """장이 없는 시간에는 끝내지 않고 다음 장까지 기다린다. GitHub 예약 실행이 자주 늦거나 빠져서,
+    작업이 스스로 이어 가며 다음 장을 놓치지 않게 한다. 기다릴 시간이 이 작업에 남은 시간보다 길면
+    남은 시간만큼 기다린 뒤 다음 작업을 불러 이어 받게 한다. 돌려주는 값: 이 작업에서 계속 돌면 True."""
+    t = now()
+    nxt = next_open(eng.api, t)
+    if nxt is None:
+        err("다음 장 시각을 못 읽음, 30분 뒤 다시 봄")
+        nxt = t + timedelta(minutes=30 + WAIT_BEFORE)
+    wake = nxt - timedelta(minutes=WAIT_BEFORE)
+    if kst_str(wake, "%Y-%m-%d") > END_KST:
+        print(f"실험 기간({END_KST})이 끝나 더 이어 가지 않습니다.")
+        save("live.json", dict(load("live.json", {}), running=False, updated=kst_str(t), status=f"실험 기간 끝 ({END_KST})"))
+        return False
+    left = RUN_SEC - (time.time() - t0)
+    print(f"다음 장 {kst_str(nxt, '%m-%d %H:%M')} KST, {kst_str(wake, '%H:%M')}에 깨어남 (이 작업 남은 시간 {left / 60:.0f}분)")
+    until = min(wake.timestamp(), time.time() + max(0, left))
+    while time.time() < until:
+        live = load("live.json", {})
+        live.update(updated=kst_str(now()), running=True, sess=None, next_open=kst_str(nxt, "%Y-%m-%d %H:%M"),
+                    run=os.environ.get("GITHUB_RUN_ID"), errors=ERRORS[-10:])
+        save("live.json", live)
+        push(force=True)
+        time.sleep(max(1, min(BEAT_SEC, until - time.time())))
+    if time.time() >= wake.timestamp() - 5:
+        return True
+    print("기다리는 중 작업 시간 한도. 다음 작업에 넘깁니다.")
+    gh_output("chain", "1")
+    return False
 
 
 if __name__ == "__main__":
