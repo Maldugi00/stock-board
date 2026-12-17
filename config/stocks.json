@@ -73,6 +73,12 @@
       "name": "NHN",
       "type": "stock",
       "group": "watch"
+    },
+    {
+      "code": "079160",
+      "name": "CJ CGV",
+      "type": "stock",
+      "group": "watch"
     }
   ],
   "sector_market": {
