@@ -139,6 +139,14 @@ details summary{cursor:pointer;color:#aab3bf;font-size:14px}
 details ul{font-size:13px;color:#aab3bf;padding-left:18px}
 footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
 svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
+/* D vs 종가매매 비교 */
+.cmp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cmp .num .k i{display:inline-block;width:14px;height:0;border-top:2px solid var(--c);margin-right:5px;vertical-align:3px}
+.cmp .num .k i.dash{border-top-style:dashed}
+.cv{position:relative;margin-top:10px}
+.cv svg{display:block;width:100%;height:auto;overflow:visible}
+.cv .tip{position:absolute;top:0;pointer-events:none;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11.5px;font-family:var(--font-mono);white-space:nowrap;transform:translateX(-50%)}
+.cv .tip i{display:inline-block;width:10px;height:0;border-top:2px solid var(--c);margin-right:5px;vertical-align:3px}
 @media (max-width:380px){.sw a{padding:5px 8px;font-size:12.5px}.grid{font-size:11px}.hb .row{grid-template-columns:92px 1fr 48px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -156,6 +164,20 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
     </div>
     <div class="now" id="now"><b>지금 D는</b><span>불러오는 중이에요.</span></div>
   </header>
+
+  <section aria-labelledby="h-cmp">
+    <div class="sec-head"><h2 id="h-cmp">기존 D vs 종가매매</h2><span class="eyebrow" id="cmp-upd"></span></div>
+    <div class="panel">
+      <div class="cmp">
+        <div class="num"><div class="k"><i style="--c:#c2673a"></i>기존 D</div><div class="v" id="cmp-d">—</div><div class="s flat" id="cmp-d-s"></div></div>
+        <div class="num"><div class="k"><i style="--c:#3aae96"></i>종가매매</div><div class="v" id="cmp-c">—</div><div class="s flat" id="cmp-c-s"></div></div>
+        <div class="num"><div class="k"><i class="dash" style="--c:#78828f"></i>QQQ</div><div class="v" id="cmp-q">—</div><div class="s flat">그냥 들고 있기</div></div>
+      </div>
+      <div class="cv" id="cmp-cv"></div>
+      <details style="margin-top:8px"><summary style="font-size:12.5px">날짜별 숫자</summary><div style="overflow-x:auto"><table class="tbl" id="cmp-tbl"></table></div></details>
+      <p class="read" style="--c:#3aae96">둘 다 12월 15일 $10,000에서 시작한 실험 기간 누적 수익률이에요. 종가매매는 정규장 끝나기 10분 전에 그날 힘 있게 마감하는 종목(전일보다 +1% 이상, VWAP 위, 오늘 고가 근처)을 최대 3개 골라 종가에 사고 다음 날 시가에 팔아요(종목당 25%, 사고팔 때 0.1%씩 불리하게). D 계좌에 섞이지 않게 주문은 내지 않고 Alpaca 공식 종가·시가로 장부에 계산해요. 종가매매는 매일 장 마감 뒤(한국 아침 6시 반쯤) 하루치가 더해져요.</p>
+    </div>
+  </section>
 
   <section aria-labelledby="h-flow">
     <div class="sec-head"><h2 id="h-flow">하루 흐름 (한국 시각)</h2><span class="eyebrow" id="upd"></span></div>
@@ -377,6 +399,73 @@ function render(live, sum, rules, chg, day){
   $('rules').innerHTML = R.map(function(x){ return '<div style="margin-bottom:4px">' + esc(x) + '</div>'; }).join('');
 }
 
+var CBASE = LOCAL ? 'c_out/' : 'https://raw.githubusercontent.com/Maldugi00/stock-board/danta-d-close/';
+var C_D = '#c2673a', C_C = '#3aae96', C_Q = '#78828f';
+function pct(eq){ return eq == null ? null : (eq / START - 1) * 100; }
+function renderCmp(sum, cl){
+  var dmap = {}, cmap = {}, qmap = {}, dates = {};
+  ((sum || {}).days || []).forEach(function(x){ if (x.eq != null){ dmap[x.d] = pct(x.eq); dates[x.d] = 1; } });
+  var ser = ((cl || {}).summary || {}).series || [];
+  var q0 = ser.length ? ser[0].qqq : null;
+  ser.forEach(function(x){ cmap[x.d] = pct(x.eq); if (q0 && x.qqq) qmap[x.d] = (x.qqq / q0 - 1) * 100; dates[x.d] = 1; });
+  var ds = Object.keys(dates).sort();
+  function lastOf(m){ var k = Object.keys(m).sort(); return k.length ? [k[k.length - 1], m[k[k.length - 1]]] : null; }
+  var ld = lastOf(dmap), lc = lastOf(cmap), lq = lastOf(qmap);
+  function put(id, v, sub){ $(id).innerHTML = v ? '<span class="' + cls(v[1]) + '">' + sgn(v[1]) + '%</span>' : '—'; if (sub) $(sub).textContent = v ? v[0].slice(5).replace('-', '/') + ' 기준' : ''; }
+  put('cmp-d', ld, 'cmp-d-s'); put('cmp-c', lc, 'cmp-c-s'); put('cmp-q', lq);
+  if (!cl){ $('cmp-c-s').textContent = '첫 계산 기다림'; }
+  $('cmp-upd').textContent = cl && cl.updated ? '종가매매 ' + cl.updated.slice(5) : '';
+  // 표
+  $('cmp-tbl').innerHTML = '<tr><th>미국 날짜</th><th class="r">D</th><th class="r">종가매매</th><th class="r">QQQ</th></tr>' + ds.slice().reverse().map(function(d){
+    function c(v){ return v == null ? '<td class="r flat">—</td>' : '<td class="r ' + cls(v) + '">' + sgn(v) + '%</td>'; }
+    return '<tr><td class="mono">' + d.slice(5) + '</td>' + c(dmap[d]) + c(cmap[d]) + c(qmap[d]) + '</tr>';
+  }).join('');
+  // 선 그래프 (세 선 모두 같은 % 축 하나)
+  var el = $('cmp-cv');
+  if (ds.length < 2){ el.innerHTML = '<p class="empty">이틀치가 쌓이면 선 그래프가 나와요.</p>'; return; }
+  var W = 520, H = 190, L = 40, Rp = 66, T = 10, B = 22;
+  var all = [0];
+  [dmap, cmap, qmap].forEach(function(m){ ds.forEach(function(d){ if (m[d] != null) all.push(m[d]); }); });
+  var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = Math.max(0.5, (hi - lo) * 0.12);
+  lo -= pad; hi += pad;
+  var x = function(i){ return L + (W - L - Rp) * (ds.length === 1 ? 0 : i / (ds.length - 1)); };
+  var y = function(v){ return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+  var step = (hi - lo) > 12 ? 5 : (hi - lo) > 5 ? 2 : (hi - lo) > 2 ? 1 : 0.5, g = '';
+  for (var v = Math.ceil(lo / step) * step; v <= hi; v += step){
+    g += '<line x1="' + L + '" x2="' + (W - Rp) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (Math.abs(v) < 1e-9 ? '#3a4552' : '#1c242f') + '" stroke-width="1"/>';
+    g += '<text x="' + (L - 6) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + (v > 0 ? '+' : '') + (+v.toFixed(1)) + '%</text>';
+  }
+  var lab = [0, Math.floor((ds.length - 1) / 2), ds.length - 1].filter(function(v, i, a){ return a.indexOf(v) === i; });
+  lab.forEach(function(i){ g += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === ds.length - 1 ? 'end' : 'middle') + '">' + ds[i].slice(5).replace('-', '/') + '</text>'; });
+  var ends = [];
+  function line(m, col, dash, name){
+    var pts = []; ds.forEach(function(d, i){ if (m[d] != null) pts.push([x(i), y(m[d]), m[d]]); });
+    if (!pts.length) return '';
+    var last = pts[pts.length - 1]; ends.push({y: last[1], col: col, name: name, v: last[2], x: last[0]});
+    return '<polyline fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"' + (dash ? ' stroke-dasharray="5 4"' : '') + ' points="' + pts.map(function(p){ return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '"/>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="4" fill="' + col + '" stroke="#0d1116" stroke-width="2"/>';
+  }
+  var ln = line(qmap, C_Q, true, 'QQQ') + line(cmap, C_C, false, '종가매매') + line(dmap, C_D, false, 'D');
+  ends.sort(function(a, b){ return a.y - b.y; });
+  for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].y = ends[k - 1].y + 12;
+  var tx = ends.map(function(e){ return '<text x="' + (W - Rp + 8) + '" y="' + (e.y + 3) + '" style="fill:var(--ink)">' + e.name + '</text>'; }).join('');
+  el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="기존 D, 종가매매, QQQ 실험 기간 누적 수익률 선 그래프">' + g +
+    '<line id="cmp-x" y1="' + T + '" y2="' + (H - B) + '" stroke="#78828f" stroke-width="1" opacity="0"/>' + ln + tx +
+    '<rect x="' + L + '" y="0" width="' + (W - L - Rp) + '" height="' + H + '" fill="transparent" id="cmp-hit"/></svg><div class="tip" id="cmp-tip" hidden></div>';
+  var hit = $('cmp-hit'), tip = $('cmp-tip'), xl = $('cmp-x');
+  function show(ev){
+    var r = el.querySelector('svg').getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+    var i = Math.max(0, Math.min(ds.length - 1, Math.round((px - L) / ((W - L - Rp) / Math.max(1, ds.length - 1)))));
+    var d = ds[i];
+    xl.setAttribute('x1', x(i)); xl.setAttribute('x2', x(i)); xl.setAttribute('opacity', '.7');
+    function row(n, c, v){ return '<div><i style="--c:' + c + '"></i>' + n + ' ' + (v == null ? '—' : sgn(v) + '%') + '</div>'; }
+    tip.innerHTML = '<div style="color:var(--muted)">' + d + '</div>' + row('D', C_D, dmap[d]) + row('종가매매', C_C, cmap[d]) + row('QQQ', C_Q, qmap[d]);
+    tip.hidden = false; tip.style.left = Math.max(60, Math.min(r.width - 60, x(i) / W * r.width)) + 'px';
+  }
+  function hide(){ tip.hidden = true; xl.setAttribute('opacity', '0'); }
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', hide);
+}
+
 function load(){
   Promise.all([get(BASE + 'live.json'), get(BASE + 'summary.json'), get(CONF + 'd_rules.json'), get(CONF + 'd_changelog.json')]).then(function(r){
     var live = r[0], sum = r[1];
@@ -384,6 +473,7 @@ function load(){
     (d ? get(BASE + 'days/' + d + '.json') : Promise.resolve(null)).then(function(day){
       if (!live && !sum){ $('now').innerHTML = '<b>지금 D는</b><span>첫 운영 전이에요. 오늘 저녁 6시(한국 시각)쯤 시작해요.</span>'; $('chip').textContent = '시작 전'; }
       render(live, sum, r[2], r[3], day);
+      get(CBASE + 'close.json').then(function(cl){ renderCmp(sum, cl); });
     });
   });
 }

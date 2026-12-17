@@ -58,3 +58,21 @@ jobs:
           else
             echo "D 실험 작업이 돌고 있어요 ($n)."
           fi
+      - name: 종가매매 장부 계산할 때가 지났으면 부르기 (D 비교, 예약 실행이 빠질 때 대비)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          due=$(gh api "repos/${GITHUB_REPOSITORY}/contents/close.json?ref=danta-d-close" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("next_due") or "")' 2>/dev/null || echo "")
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          if [ -n "$due" ] && [ "$now" \> "$due" ]; then
+            n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/d_close.yml/runs?status=in_progress&per_page=1" --jq '.total_count' || echo 1)
+            q=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/d_close.yml/runs?status=queued&per_page=1" --jq '.total_count' || echo 1)
+            if [ "$((n + q))" = "0" ]; then
+              echo "종가매매 계산할 때($due)가 지나 부릅니다."
+              gh workflow run d_close.yml --ref main
+            fi
+          else
+            echo "종가매매 장부는 아직 계산할 때가 아니에요 (${due:-장부 없음})."
+          fi
