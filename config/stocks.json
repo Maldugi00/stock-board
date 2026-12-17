@@ -79,6 +79,12 @@
       "name": "CJ CGV",
       "type": "stock",
       "group": "watch"
+    },
+    {
+      "code": "003490",
+      "name": "대한항공",
+      "type": "stock",
+      "group": "watch"
     }
   ],
   "sector_market": {
