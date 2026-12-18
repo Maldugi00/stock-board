@@ -9,7 +9,7 @@
 - 개인용 국내 주식 관제 보드 (조회 전용, 주문 기능 없음). 사이트: https://maldugi00.github.io/stock-board/ (공개 저장소)
 - 수집: `scripts/collect.py` 가 한국투자증권 Open API에서 시세·뉴스 제목·전문가 의견을 받아 `data` 갈래에 저장 (평일 장중 10분마다, `collect.yml`). 미국장은 `collect_us.yml`·`screen_us.yml`·`us.html`.
 - 단타 실험(실제 시세 · 가상 1,000만원, 평일 10:00~11:30, 기록은 `danta` 갈래): A·B 2차가 2026-12-15 새 1,000만원으로 시작. `danta-c.html` 은 C(탐색) 계좌 보기 전용.
-- D 실험(미국장 공격형): Alpaca **모의계좌** $10,000, 2026-12-15부터 1달. 엔진 `scripts/d_engine.py`, 규칙 `config/d_rules.json`, 바뀐 기록 `config/d_changelog.json`, 화면 `danta-d.html`. 2026-12-17 종가매매 가상 장부와 D 탭 수익률 비교 추가. 규칙 **v2 (2026-12-18)**: 반등 매수(BOUNCE) 실제 매수 꺼짐, 신호는 가상 장부에서 계속 추적. 엔진은 `danta_d.yml` 이 345분마다 스스로 이어 돌리고(`chain=1`), 새로 이어진 실행이 그때의 main 규칙을 읽음.
+- D 실험(미국장 공격형): Alpaca **모의계좌** $10,000, 2026-12-15부터 1달. 엔진 `scripts/d_engine.py`, 규칙 `config/d_rules.json`, 바뀐 기록 `config/d_changelog.json`, 화면 `danta-d.html`. 2026-12-17 종가매매 가상 장부와 D 탭 수익률 비교 추가. 규칙 **v2 (2026-12-18)**: 반등 매수(BOUNCE) 실제 매수 꺼짐, 신호는 가상 장부에서 계속 추적. 아침 점검 예약(화~토 10:20)은 규칙을 직접 바꾸지 않고 제안만 하며, 주인님이 좋다고 하시면 채팅의 Claude가 적용함(`docs/d-routine.md`). 엔진은 `danta_d.yml` 이 345분마다 스스로 이어 돌리고(`chain=1`), 새로 이어진 실행이 그때의 main 규칙을 읽음.
 - 종목 목록은 사이트에서 편집 (`edit.yml`, "사이트에서 종목 편집" 커밋).
 - 갈래: main, data, danta, danta-d, danta-d-check, danta-d-close, danta-fast-tick, danta-note, danta-test, brief, collector, kis-test
 
@@ -20,10 +20,10 @@
 
 ## 남은 일
 - D 실험 1달(2026-12-15 ~ 2027-01-15 무렵) 끝나면 결과 정리 (확인 필요)
-- D 아침 점검 예약(평일 10:20)은 GitHub 쓰기 권한이 없어 규칙을 직접 못 바꿈 (12/16~12/18 사흘째). 예약은 제안만 하고 주인님 허락 후 적용하는 방식으로 바꿀지 결정 필요
 - 단타 A·B 2차 결과 정리 (확인 필요)
 - (이 칸은 처음 만들 때 커밋만 보고 짐작한 것 — 주인님 확인 후 고쳐 주세요)
 
 ## 변경 기록
+- 2026-12-18 D 아침 점검을 "제안만, 주인님 승인 후 적용" 방식으로 바꿈 (예약 실행엔 GitHub 쓰기 권한이 없음). `docs/d-routine.md` (Claude Duet)
 - 2026-12-18 D 규칙 v2: 반등 매수(BOUNCE) 끔 (주인님 요청, 근거는 아침 점검 보고의 가상 52건 전부 평균 손실). `config/d_rules.json`, `config/d_changelog.json` (Claude Duet)
 - 2026-12-17 이 파일 처음 만듦 (저장소 내용·최근 커밋 기준으로 정리, Claude Code)
