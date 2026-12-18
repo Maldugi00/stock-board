@@ -78,7 +78,16 @@ class Market:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import collect as c
         self.c = c
+        orig = c.http
+
+        def http_note(*a, **kw):                   # 연결 오류(HTTP 0)일 때 이유(예외 이름)를 기록에 남긴다
+            st, js = orig(*a, **kw)
+            if st == 0 and len(ERRORS) < 10:
+                ERRORS.append(f"연결 오류 {js.get('msg1', '')} ({str(a[1]).split('?')[0].rsplit('/', 1)[-1]})")
+            return st, js
+        c.http = http_note
         t = c.read_token() or c.issue_token()
+        print("토큰:", t.get("label") if t else None)
         if not t:
             raise SystemExit("KIS 토큰을 받지 못했어요.")
         self.k = c.Kis(t)
