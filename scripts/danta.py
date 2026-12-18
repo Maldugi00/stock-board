@@ -28,7 +28,7 @@ B 추가(2026-12-10부터):
 C 계좌 = 탐색 계좌(2026-12-11부터. 12/10 하루는 주도주 돌파 규칙이었음). 규칙을 미리 정하지 않고 기록으로 만들어 간다.
     사는 방법 4가지(돌파·눌림·급등·반등)를 함께 시험, 동시 10종목(1/10씩), 11:20까지.
     후보는 아침 뉴스·당일 급등·거래량 급증·거래대금 상위에서 장중에도 계속 보충하고, 어느 출처가 나은지 견준다.
-    미국장 반영 방식은 8가지(US_TESTS)를 같은 신호로 동시에 견주고, 8일·60건이 넘게 쌓인 뒤 처음 방식('종합')보다
+    미국장 반영 방식은 9가지(US_TESTS, 12/18에 그록 메일의 국내 영향 판단 '그록' 추가)를 같은 신호로 동시에 견주고, 8일·60건이 넘게 쌓인 뒤 처음 방식('종합')보다
     평균이 0.1%p 이상 나은 것이 있으면 그 방식으로 바꾼다.
     처음 방식: 아침 브리핑이 남긴 간밤 미국 지수(필라델피아 반도체 50%·나스닥 30%·S&P500 20%로 섞음)에 따라
     한 종목에 넣는 돈을 강세(+1% 이상) 100% / 보통 80% / 약세(-1% 이하) 50% 로 조절하고, 강세 테마 종목을 먼저 산다.
@@ -935,7 +935,12 @@ US_TESTS = {
     "국내 확인": lambda r: (1.0 if r.get("kr") else 0.5) if _strong(r) else _lvl(r["usv"].get("score")),
     "늦게 사기": lambda r: (0.0 if r["t"] < "10:30" else 1.0) if _strong(r) else _lvl(r["usv"].get("score")),
     "테마 위주": lambda r: (1.0 if r.get("th") else 0.3) if _strong(r) else _lvl(r["usv"].get("score")),
+    # 2026-12-18 추가: 그록 '미국 증시 마감 후 일일 브리핑' 메일의 국내 영향 판단(긍정 1 / 중립 0 / 부정 -1)으로 금액 조절.
+    # 그록 판단이 없는 날은 '종합'과 같게 계산해서, 그록이 있는 날의 차이만 비교에 남는다.
+    "그록": lambda r: GROK_SIZE.get(r["usv"].get("grok"), _lvl(r["usv"].get("score"))),
 }
+GROK_SIZE = {1: 1.0, 0: 0.8, -1: 0.5}
+GROK_TONE = {"긍정": 1, "중립": 0, "부정": -1}
 US_DAYS, US_N, US_EDGE = 8, 60, 0.1
 
 
@@ -1083,7 +1088,7 @@ class LabBook(Book):
         return {k: {"n": len(v), "avg": round(sum(v) / len(v), 2)} for k, v in out.items()}
 
     def lab_view(self):
-        return {"us": {k: self.day.us[k] for k in ("label", "score", "text")}, "us_rule": self.us_rule, "us_tests": us_stats(self.lab["rows"] + self.rows), "themes": sorted(set(self.day.us["themes"].values())), "by": self.by(),
+        return {"us": {k: self.day.us.get(k) for k in ("label", "score", "text", "grok")}, "us_rule": self.us_rule, "us_tests": us_stats(self.lab["rows"] + self.rows), "themes": sorted(set(self.day.us["themes"].values())), "by": self.by(),
                 "plan": self.plan, "open": len(self.shadows), "today": lab_stats(self.rows),
                 "session": self.session, "total": lab_stats(self.past() + self.rows), "changes": self.lab.get("changes", [])[-10:]}
 
@@ -1311,16 +1316,38 @@ def read_news(today):
     return [r for r in x if isinstance(r, dict) and r.get("name")][:5] if isinstance(x, list) else []
 
 
+def read_grok(js, today):
+    """아침 브리핑 예약이 그록 메일(미국 증시 마감 후 일일 브리핑)에서 옮겨 적은 값. 오늘 것만 쓴다.
+    {"date", "received", "sox", "nasdaq", "sp500", "kr_tone": 긍정/중립/부정, "semi_tone", "note"} → {tone, text, 지수...}"""
+    g = js.get("grok") if isinstance(js.get("grok"), dict) else {}
+    if g.get("date") != today:
+        return {}
+    out = {k: g[k] for k in US_MIX if k in g}
+    tone = GROK_TONE.get(str(g.get("kr_tone") or "").strip())
+    out["tone"] = tone
+    if tone is not None:
+        semi = str(g.get("semi_tone") or "").strip()
+        out["text"] = f"그록: 국내 {g['kr_tone']}" + (f" · 반도체 {semi}" if semi in GROK_TONE else "") + (f" ({str(g.get('note'))[:40]})" if g.get("note") else "")
+    return out
+
+
 def read_us(today):
     """간밤 미국장 → {label, score, size, text, themes: {종목명: 테마}}"""
     js = read_brief(today)
     us = js.get("us") if isinstance(js.get("us"), dict) else {}
-    got = {k: float(us[k]) for k in US_MIX if isinstance(us.get(k), (int, float)) and not isinstance(us.get(k), bool) and abs(us[k]) < 20}
-    out = {"label": "모름", "score": None, "text": "", "themes": {}, "usv": {}}
+    ok = lambda d, k: isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and abs(d[k]) < 20
+    got = {k: float(us[k]) for k in US_MIX if ok(us, k)}
+    gk = read_grok(js, today)
+    for k in US_MIX:                       # 기사에서 못 찾은 지수는 그록 메일 숫자로 채운다
+        if k not in got and ok(gk, k):
+            got[k] = float(gk[k])
+    out = {"label": "모름", "score": None, "text": "", "themes": {}, "usv": {}, "grok": gk.get("text", "")}
     if got:
         score = sum(US_MIX[k] * v for k, v in got.items()) / sum(US_MIX[k] for k in got)
         out.update(score=round(score, 2), label="강세" if score >= 1 else "약세" if score <= -1 else "보통",
                    text=" · ".join(f"{US_NAME[k]} {v:+.2f}%" for k, v in got.items()), usv=dict(got, score=round(score, 2)))
+        if gk.get("tone") is not None:
+            out["usv"]["grok"] = gk["tone"]
     th = js.get("themes")
     for t in (th if isinstance(th, list) else [])[:4]:
         if isinstance(t, dict) and isinstance(t.get("stocks"), list):
@@ -1590,6 +1617,7 @@ def main():
     day.assess()
     u = day.us
     day.log("미국장", None, (f"{u['label']} ({u['text']} → 종합 {u['score']:+.2f}%)" if u["score"] is not None else "자료 없음")
+            + (f" · {u['grok']}" if u.get("grok") else " · 그록 메일 없음")
             + f" → C는 '{day.C.us_rule}' 방식으로 금액 조절" + (f" · 강세 테마 {', '.join(sorted(set(u['themes'].values())))}" if u["themes"] else ""), "C")
     feed.start_live(list(day.cands))
     day.status = "운영 중"

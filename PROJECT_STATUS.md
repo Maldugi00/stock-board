@@ -10,12 +10,18 @@
 - 수집: `scripts/collect.py` 가 한국투자증권 Open API에서 시세·뉴스 제목·전문가 의견을 받아 `data` 갈래에 저장 (평일 장중 10분마다, `collect.yml`). 미국장은 `collect_us.yml`·`screen_us.yml`·`us.html`.
 - 단타 실험(실제 시세 · 가상 1,000만원, 평일 10:00~11:30, 기록은 `danta` 갈래): A·B 2차가 2026-12-15 새 1,000만원으로 시작. `danta-c.html` 은 C(탐색) 계좌 보기 전용.
 - D 실험(미국장 공격형): Alpaca **모의계좌** $10,000, 2026-12-15부터 1달. 엔진 `scripts/d_engine.py`, 규칙 `config/d_rules.json`, 바뀐 기록 `config/d_changelog.json`, 화면 `danta-d.html`. 2026-12-17 종가매매 가상 장부와 D 탭 수익률 비교 추가. 규칙 **v2 (2026-12-18)**: 반등 매수(BOUNCE) 실제 매수 꺼짐, 신호는 가상 장부에서 계속 추적. 아침 점검 예약(화~토 10:20)은 규칙을 직접 바꾸지 않고 제안만 하며, 주인님이 좋다고 하시면 채팅의 Claude가 적용함(`docs/d-routine.md`). 엔진은 `danta_d.yml` 이 345분마다 스스로 이어 돌리고(`chain=1`), 새로 이어진 실행이 그때의 main 규칙을 읽음.
+- 그록 메일 참고 (2026-12-18, 주인님 요청): 그록(noreply@x.ai) 메일 본문만 쓰고 메일 속 링크는 열지 않음. 매수 신호 단독으로 쓰지 않고 참고·비교용, 주문 없음.
+  - 아침 '미국 증시 마감 후 일일 브리핑' → 08:17 예약이 `brief` 갈래 `danta_cands.json` 에 `grok` 칸(국내 영향 긍정/중립/부정, SOX·나스닥·S&P)을 적으면, `danta.py` C 계좌가 미국장 반영 방식 '그록'을 다른 8가지와 나란히 비교 (기존 자동 전환 규칙 그대로, 빈 미국 지수도 그록 숫자로 채움). `danta-c.html` 에도 표시.
+  - 오후 '한국장 종가매매 10분전 알림' → 16:21 예약이 `brief` 갈래 `grok_close.json` 을 적으면, `scripts/k_close.py` (`k_close.yml`, 평일 16:50·19:20·다음 날 08:00 KST)가 가상 종가매매 장부 2개('그록 그대로', '그록+조건', 각 1,000만원, 2026-12-17 종가부터)를 계산해 `k-close` 갈래에 저장. 그록 입력은 `k-close` 갈래 `grok/날짜.json` 에 보관.
+  - 두 예약(08:17·16:21)의 문구 수정은 메인 채팅에서 해야 함 (확인 필요: 적용됐는지).
 - 종목 목록은 사이트에서 편집 (`edit.yml`, "사이트에서 종목 편집" 커밋).
-- 갈래: main, data, danta, danta-d, danta-d-check, danta-d-close, danta-fast-tick, danta-note, danta-test, brief, collector, kis-test
+- 갈래: main, data, danta, danta-d, danta-d-check, danta-d-close, danta-fast-tick, danta-note, danta-test, brief, collector, kis-test, k-close
 
 ## 실행 방법
 - 화면: 위 사이트 주소 (GitHub Pages).
-- 수집·실험은 GitHub Actions 예약으로 돌아요: collect, collect_us, screen, screen_us, danta, danta_d, d_close, trade, edit.
+- 수집·실험은 GitHub Actions 예약으로 돌아요: collect, collect_us, screen, screen_us, danta, danta_d, d_close, k_close, trade, edit.
+- 한국장 종가매매 장부 바로 돌리기: `gh api -X POST repos/Maldugi00/stock-board/actions/workflows/k_close.yml/dispatches -f ref=main`
+- 시험(가짜 시세): `K_FAKE=1 DATA_DIR=data python3 scripts/k_close.py`
 - 한국투자증권·Alpaca 키는 저장소 Secrets 에만 둠.
 
 ## 남은 일
@@ -24,6 +30,7 @@
 - (이 칸은 처음 만들 때 커밋만 보고 짐작한 것 — 주인님 확인 후 고쳐 주세요)
 
 ## 변경 기록
+- 2026-12-18 그록 메일 참고 추가: C 계좌 미국장 반영 방식 '그록'(`danta.py`, `danta-c.html`), 한국장 종가매매 가상 장부(`scripts/k_close.py`, `.github/workflows/k_close.yml`, 갈래 `k-close`, 12/17·12/18 메일 후보로 시작). 주문 없음 (Claude Duet)
 - 2026-12-18 D 아침 점검을 "제안만, 주인님 승인 후 적용" 방식으로 바꿈 (예약 실행엔 GitHub 쓰기 권한이 없음). `docs/d-routine.md` (Claude Duet)
 - 2026-12-18 D 규칙 v2: 반등 매수(BOUNCE) 끔 (주인님 요청, 근거는 아침 점검 보고의 가상 52건 전부 평균 손실). `config/d_rules.json`, `config/d_changelog.json` (Claude Duet)
 - 2026-12-17 이 파일 처음 만듦 (저장소 내용·최근 커밋 기준으로 정리, Claude Code)

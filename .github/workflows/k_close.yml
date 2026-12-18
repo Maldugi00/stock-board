@@ -1,0 +1,67 @@
+name: 한국장 종가매매 · 그록 참고 (가상 장부)
+
+# 그록 '한국장 종가매매 10분전 알림' 메일 후보로 종가에 사서 다음 날 시가에 파는 가상 장부를 계산한다.
+# 주문은 내지 않는다. KIS 키로 시세만 읽는다. 규칙과 이유는 scripts/k_close.py 머리글.
+# 그록 입력(grok_close.json)은 16:21 예약 작업이 brief 가지에 적고, 다음 날 08:17 예약이 brief 를 덮어쓰므로
+# 그 사이(16:50, 19:20, 다음 날 08:00)에 돌려서 k-close 가지 grok/날짜.json 으로 옮겨 보관한다.
+# 기록은 k-close 가지에 최신 한 벌(close.json + grok/)만 둔다. 이미 계산한 날은 그대로 두고 빠진 거래일만 더한다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/k_close.yml
+      - scripts/k_close.py
+  schedule:                       # 시각은 UTC
+    - cron: "50 7 * * 1-5"        # 16:50 KST (16:21 예약 뒤)
+    - cron: "20 10 * * 1-5"       # 19:20 KST (예비)
+    - cron: "0 23 * * 0-4"        # 다음 날 08:00 KST (brief 가 덮이기 전 마지막)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: k-close
+  cancel-in-progress: false
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: 지난 장부·그록 입력·토큰·종목 목록 불러오기
+        run: |
+          mkdir -p k_out data/state
+          if git fetch --depth 1 origin k-close 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C k_out
+          fi
+          if git fetch --depth 1 origin brief 2>/dev/null; then
+            git show FETCH_HEAD:grok_close.json > grok_close.json 2>/dev/null || rm -f grok_close.json
+          fi
+          if git fetch --depth 1 origin data 2>/dev/null; then
+            git show FETCH_HEAD:state/token.enc > data/state/token.enc 2>/dev/null || rm -f data/state/token.enc
+            git show FETCH_HEAD:symbols_kr.json > data/symbols_kr.json 2>/dev/null || rm -f data/symbols_kr.json
+          fi
+      - name: 종가매매 장부 계산 (주문 없음)
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          DATA_DIR: data
+          K_CLOSE_DIR: k_out
+          GROK_FILE: grok_close.json
+        run: python3 -u scripts/k_close.py
+      - name: k-close 가지에 저장
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd k_out
+          rm -rf .git
+          git init -q -b k-close
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "한국장 종가매매 장부 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" k-close

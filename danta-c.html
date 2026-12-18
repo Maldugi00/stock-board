@@ -312,10 +312,11 @@ var US_TESTS = {
   '거꾸로': function(r){ return strong(r) ? 0.5 : lvl(r.usv.score) === 0.5 ? 1 : 0.8; },
   '국내 확인': function(r){ return strong(r) ? (r.kr ? 1 : 0.5) : lvl(r.usv.score); },
   '늦게 사기': function(r){ return strong(r) ? (r.t < '10:30' ? 0 : 1) : lvl(r.usv.score); },
-  '테마 위주': function(r){ return strong(r) ? (r.th ? 1 : 0.3) : lvl(r.usv.score); }
+  '테마 위주': function(r){ return strong(r) ? (r.th ? 1 : 0.3) : lvl(r.usv.score); },
+  '그록': function(r){ var g = {'1': 1, '0': 0.8, '-1': 0.5}[String(r.usv.grok)]; return g != null ? g : lvl(r.usv.score); }
 };
 var US_NOTE = {'종합': '세 지수 섞어서', '미반영': '언제나 100%', '반도체만': '반도체 지수만', '나스닥만': '나스닥만', '거꾸로': '강세일 때 줄임',
-  '국내 확인': '강세라도 국내 지수 확인', '늦게 사기': '강세 날 10:30 뒤에만', '테마 위주': '강세 날 테마만 크게'};
+  '국내 확인': '강세라도 국내 지수 확인', '늦게 사기': '강세 날 10:30 뒤에만', '테마 위주': '강세 날 테마만 크게', '그록': '그록 메일 국내 영향 판단'};
 function usStats(rows){
   rows = rows.filter(function(r){ return r.usv && Object.keys(r.usv).length; });
   var ds = {}; rows.forEach(function(r){ ds[r.d] = 1; });
