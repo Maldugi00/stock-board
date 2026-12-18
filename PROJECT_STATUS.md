@@ -30,7 +30,7 @@
 - (이 칸은 처음 만들 때 커밋만 보고 짐작한 것 — 주인님 확인 후 고쳐 주세요)
 
 ## 변경 기록
-- 2026-12-18 그록 메일 참고 추가: C 계좌 미국장 반영 방식 '그록'(`danta.py`, `danta-c.html`), 한국장 종가매매 가상 장부(`scripts/k_close.py`, `.github/workflows/k_close.yml`, 갈래 `k-close`, 12/17·12/18 메일 후보로 시작). 주문 없음 (Claude Duet)
+- 2026-12-18 그록 메일 참고 추가: C 계좌 미국장 반영 방식 '그록'(`danta.py`, `danta-c.html`), 한국장 종가매매 가상 장부(`scripts/k_close.py`, `.github/workflows/k_close.yml`, 갈래 `k-close`, 12/17·12/18 메일 후보로 시작). 주문 없음. 첫 실제 계산 12-18 20:20: 12/17 SK하이닉스 '그록 그대로' -0.02%(수수료·세금 뒤), '그록+조건'은 조건 미달로 안 삼. 연결 오류(HTTP 0) 이유를 장부 errors 에 남기게 고침. 두 예약에 넣을 문구는 메인 채팅이 적용 (Claude Duet)
 - 2026-12-18 D 아침 점검을 "제안만, 주인님 승인 후 적용" 방식으로 바꿈 (예약 실행엔 GitHub 쓰기 권한이 없음). `docs/d-routine.md` (Claude Duet)
 - 2026-12-18 D 규칙 v2: 반등 매수(BOUNCE) 끔 (주인님 요청, 근거는 아침 점검 보고의 가상 52건 전부 평균 손실). `config/d_rules.json`, `config/d_changelog.json` (Claude Duet)
 - 2026-12-17 이 파일 처음 만듦 (저장소 내용·최근 커밋 기준으로 정리, Claude Code)
