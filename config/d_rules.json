@@ -1,7 +1,7 @@
 {
-  "version": 3,
-  "updated": "2026-12-19",
-  "note": "v3: 주인님 승인으로 갭 상승(GAP) 매도 방식을 추적에서 길게로 바꿈. v2: 주인님 요청으로 반등 매수(BOUNCE) 실제 매수를 끔. 신호는 가상 장부(성적표)에서 계속 추적한다. 나머지 네 방법과 세 시간대는 그대로. (v1: 다섯 방법을 모두 작게 켜고 세 시간대 모두 열어 둔 첫 판)",
+  "version": 4,
+  "updated": "2026-12-23",
+  "note": "v4: 주인님 승인으로 갭 상승(GAP) 매수를 정규장에서만 함(프리장 뺌). 프리장 GAP 신호는 가상 장부에서 계속 추적. v3: 주인님 승인으로 갭 상승(GAP) 매도 방식을 추적에서 길게로 바꿈. v2: 주인님 요청으로 반등 매수(BOUNCE) 실제 매수를 끔. 신호는 가상 장부(성적표)에서 계속 추적한다. 나머지 네 방법과 세 시간대는 그대로. (v1: 다섯 방법을 모두 작게 켜고 세 시간대 모두 열어 둔 첫 판)",
   "sessions": {"pre": true, "regular": true, "after": true},
   "max_positions": 3,
   "position_pct": 25,
@@ -11,7 +11,7 @@
   "ban": [],
   "extra": [],
   "strategies": {
-    "GAP":    {"on": true, "exit": "길게", "weight": 1.0, "sessions": ["pre", "regular"]},
+    "GAP":    {"on": true, "exit": "길게", "weight": 1.0, "sessions": ["regular"]},
     "ORB":    {"on": true, "exit": "추적", "weight": 1.0, "sessions": ["regular"]},
     "PULL":   {"on": true, "exit": "기본", "weight": 1.0, "sessions": ["pre", "regular", "after"]},
     "BOUNCE": {"on": false, "exit": "기본", "weight": 1.0, "sessions": ["pre", "regular", "after"]},
