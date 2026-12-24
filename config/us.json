@@ -75,6 +75,12 @@
       "ex": "NYS",
       "name": "뉴코",
       "group": "watch"
+    },
+    {
+      "code": "QQQ",
+      "ex": "NAS",
+      "name": "INVESCO QQQ TRUST UNIT SER 1",
+      "group": "watch"
     }
   ]
 }
