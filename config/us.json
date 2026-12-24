@@ -69,6 +69,12 @@
       "ex": "NYS",
       "name": "서던",
       "group": "watch"
+    },
+    {
+      "code": "NUE",
+      "ex": "NYS",
+      "name": "뉴코",
+      "group": "watch"
     }
   ]
 }
