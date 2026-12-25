@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* D 실험 화면: Alpaca 모의계좌로 미국장을 사고파는 D 실험을 보여 준다. 표시 전용이며 매매 규칙·기록은 바꾸지 않는다.
-   위에서부터 지금 상태 → 하루 흐름 → 보유·오늘 매매 → 방법별 성적표 → 실제 결과 → 날짜별 → 바뀐 규칙 → 지금 규칙.
+   위에서부터 지금 상태 → 종가매매 비교 → 매매 그래프(glow/) → 하루 흐름 → 보유·오늘 매매 → 방법별 성적표 → 실제 결과 → 날짜별 → 바뀐 규칙 → 지금 규칙.
    C 실험과 같은 어두운 관제실 테마. 상승 빨강, 하락 파랑(국내 관례). */
 :root{
   color-scheme: dark;
@@ -147,6 +147,10 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
 .cv svg{display:block;width:100%;height:auto;overflow:visible}
 .cv .tip{position:absolute;top:0;pointer-events:none;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11.5px;font-family:var(--font-mono);white-space:nowrap;transform:translateX(-50%)}
 .cv .tip i{display:inline-block;width:10px;height:0;border-top:2px solid var(--c);margin-right:5px;vertical-align:3px}
+/* 매매 그래프 (빛그래프) */
+.gsel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 8px;font-size:14px}
+.gsel select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;max-width:62%}
+.gmsg{font-size:13px;color:var(--muted);margin:0}
 @media (max-width:380px){.sw a{padding:5px 8px;font-size:12.5px}.grid{font-size:11px}.hb .row{grid-template-columns:92px 1fr 48px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -177,6 +181,25 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
       <details style="margin-top:8px"><summary style="font-size:12.5px">날짜별 숫자</summary><div style="overflow-x:auto"><table class="tbl" id="cmp-tbl"></table></div></details>
       <p class="read" style="--c:#3aae96">둘 다 12월 15일 $10,000에서 시작한 실험 기간 누적 수익률이에요. 종가매매는 정규장 끝나기 10분 전에 그날 힘 있게 마감하는 종목(전일보다 +1% 이상, VWAP 위, 오늘 고가 근처)을 최대 3개 골라 종가에 사고 다음 날 시가에 팔아요(종목당 25%, 사고팔 때 0.1%씩 불리하게). D 계좌에 섞이지 않게 주문은 내지 않고 Alpaca 공식 종가·시가로 장부에 계산해요. 종가매매는 매일 장 마감 뒤(한국 아침 6시 반쯤) 하루치가 더해져요.</p>
     </div>
+  </section>
+
+  <section aria-labelledby="h-pl">
+    <div class="sec-head"><h2 id="h-pl">매매로 쌓인 손익과 큰 거래</h2><span class="eyebrow" id="pl-n"></span></div>
+    <p class="gmsg" id="pl-msg">매매 기록을 불러오는 중이에요.</p>
+    <div id="g-pl"></div>
+    <p class="read" id="pl-read" hidden></p>
+    <div id="tp" hidden>
+      <div class="gsel"><label for="tp-sym">종목별 사고판 자리</label><select id="tp-sym"></select></div>
+      <div id="g-tp"></div>
+      <p class="read" style="--c:#ffc52e">노란 점이 산 값, 숫자가 붙은 점이 판 값이에요. 사고판 사이의 가격 흐름은 기록에 없어서 곧은 선으로 이었어요. 그래프를 짚으면 자세한 숫자가 나와요.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-win">
+    <div class="sec-head"><h2 id="h-win">매매 방법별 승률</h2><span class="eyebrow" id="win-n"></span></div>
+    <p class="gmsg" id="win-msg">매매 기록을 불러오는 중이에요.</p>
+    <div id="g-win"></div>
+    <p class="read" id="win-read" hidden></p>
   </section>
 
   <section aria-labelledby="h-flow">
@@ -254,6 +277,9 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
   <footer>실험 기록이며 수익을 보장하지 않습니다. 모의계좌 체결은 실제 시장 체결과 다를 수 있어요(수수료·규제 비용은 반영되지 않아요).</footer>
 </div>
 
+<script src="glow/glow-core.js"></script>
+<script src="glow/10-pick.js"></script>
+<script src="glow/d-trades.js"></script>
 <script>
 var LOCAL = /^(localhost|127\.)/.test(location.hostname);
 var BASE = LOCAL ? 'd_out/' : 'https://raw.githubusercontent.com/Maldugi00/stock-board/danta-d/';
@@ -466,6 +492,62 @@ function renderCmp(sum, cl){
   hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show); hit.addEventListener('pointerleave', hide);
 }
 
+/* 매매 그래프: 날짜별 기록(days/날짜.json)의 실제 체결만 쓴다. 지난 날짜는 한 번만 받고 최근 이틀만 다시 받는다. */
+var DAYS = {}, GR = {}, gKey = '';
+var M_COL = {GAP: '#ffc52e', ORB: '#1fd8a0', PULL: '#a58bff', BOUNCE: '#8aa0b8', HOLD: '#ff9a57'};
+if (window.Glow){
+  Object.assign(Glow.theme, {bg: '#07090c', panel: '#0d1116', grid: '#1c242f', dim: '#97a2af', up: '#ff5a66', down: '#4f8dff'});
+  if (document.fonts && document.fonts.ready) document.fonts.load('500 12px "IBM Plex Sans KR"', '가1').then(function(){ Object.keys(GR).forEach(function(k){ GR[k].paint(); }); }).catch(function(){});
+}
+function josa(w, a, b){ var c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c % 28 ? a : b); }
+function money(n, d){ return (n < 0 ? '-' : n > 0 ? '+' : '') + usd(Math.abs(n), d); }
+function put(id, kind, data){ if (GR[id]) GR[id].update(data); else GR[id] = Glow.draw(kind, '#' + id, data); }
+function loadTrades(sum){
+  var list = ((sum || {}).days || []).map(function(d){ return d.d; });
+  if (!window.Glow || !list.length){ $('pl-msg').textContent = $('win-msg').textContent = window.Glow ? '판 거래가 쌓이면 여기에 그려요.' : '그래프 파일을 불러오지 못했어요. 새로 고쳐 주세요.'; return; }
+  Promise.all(list.map(function(d, i){
+    if (DAYS[d] && i < list.length - 2) return DAYS[d];
+    return get(BASE + 'days/' + d + '.json').then(function(j){ if (j) DAYS[d] = j; return DAYS[d] || null; });
+  })).then(function(days){
+    var miss = list.filter(function(d, i){ return !days[i]; });
+    if (miss.length){ if (!gKey) $('pl-msg').textContent = $('win-msg').textContent = miss.length + '일치 기록을 못 받았어요. 1분 뒤에 다시 받아 볼게요.'; return; }
+    renderTrades(days);
+  });
+}
+function renderTrades(days){
+  var fills = [], key;
+  days.forEach(function(d){ (d.fills || []).forEach(function(f){ fills.push({day: d.date, t: f.t || '', sym: f.sym, side: f.side, px: f.px, qty: f.qty, code: f.m, m: M_KO[f.m] || f.m, pl: f.pl, pct: f.pl_pct}); }); });
+  key = JSON.stringify(fills); if (key === gKey) return; gKey = key;
+  var T = fills.filter(function(f){ return f.side === 'sell' && f.pl != null; }), total = T.reduce(function(a, f){ return a + f.pl; }, 0);
+  $('pl-n').textContent = '판 거래 ' + T.length + '건';
+  if (T.length < 5){ $('pl-msg').textContent = $('win-msg').textContent = '판 거래가 5건 이상 쌓이면 그려요. 지금은 ' + T.length + '건이에요.'; return; }
+  $('pl-msg').hidden = $('win-msg').hidden = true;
+  // 쌓인 손익
+  put('g-pl', 'dpl', {trades: T, times: 2});
+  var top = T.reduce(function(a, b){ return b.pl > a.pl ? b : a; }), low = T.reduce(function(a, b){ return b.pl < a.pl ? b : a; });
+  $('pl-read').hidden = false;
+  $('pl-read').innerHTML = '판 거래만 더하면 <b class="' + cls(total) + '">' + money(total) + '</b>예요. ' + (top.pl > 0 ? '가장 크게 번 ' + esc(top.sym) + '(' + money(top.pl) + ') 한 건을 빼면 ' + money(total - top.pl) + '예요. ' : '') + (low.pl < 0 ? '가장 크게 잃은 건 ' + esc(low.sym) + '(' + money(low.pl) + ')예요. ' : '') + '노란 자리는 보통 거래의 2배 넘게 벌거나 잃은 거래예요. 아직 들고 있는 종목은 빠져 있어서 맨 위 D 자산과 조금 달라요. 날짜는 미국 날짜예요.';
+  // 종목별 사고판 자리
+  var by = {}; fills.forEach(function(f){ (by[f.sym] = by[f.sym] || []).push(f); });
+  var syms = Object.keys(by).sort(function(a, b){ return by[b].length - by[a].length || (a < b ? -1 : 1); }), sel = $('tp-sym'), was = sel.value;
+  sel.innerHTML = syms.map(function(s){ var p = by[s].reduce(function(a, f){ return a + (f.pl || 0); }, 0); return '<option value="' + esc(s) + '">' + esc(s) + ' · ' + by[s].length + '건 · ' + (by[s].some(function(f){ return f.pl != null; }) ? money(p, 0) : '보유 중') + '</option>'; }).join('');
+  sel.value = by[was] ? was : syms[0]; $('tp').hidden = false;
+  sel.onchange = function(){ put('g-tp', 'dtrips', {sym: sel.value, fills: by[sel.value]}); }; sel.onchange();
+  // 방법별 승률
+  var arms = METHODS.map(function(m){
+    var a = T.filter(function(f){ return f.code === m; }), w = a.filter(function(f){ return f.pl > 0; }).length;
+    return {code: m, name: M_KO[m], n: a.length, hit: w, miss: a.length - w, note: a.length + '건 중 ' + w + '승', sum: a.reduce(function(s, f){ return s + f.pl; }, 0)};
+  }).filter(function(a){ return a.n; }), rest = T.length - arms.reduce(function(s, a){ return s + a.n; }, 0);
+  $('win-n').textContent = arms.reduce(function(s, a){ return s + a.n; }, 0) + '건 기준';
+  if (arms.length < 2){ $('win-msg').hidden = false; $('win-msg').textContent = '두 가지 방법 이상으로 팔면 견줘 볼게요.'; return; }
+  var lines = arms.slice().sort(function(a, b){ return b.n - a.n; }).slice(0, 4).map(function(a){ var c = 0; return {name: a.name, color: M_COL[a.code], values: [0].concat(T.map(function(f){ if (f.code === a.code) c += f.pl; return Math.round(c * 100) / 100; }))}; });
+  put('g-win', 'pick', {arms: arms, lines: lines, title: '승률 추정', lineTitle: '방법별로 쌓인 손익 ($)'});
+  var many = arms.filter(function(a){ return a.n >= 5; }), win = many.slice().sort(function(a, b){ return b.hit / b.n - a.hit / a.n; })[0], rich = arms.slice().sort(function(a, b){ return b.sum - a.sum; })[0], say = '';
+  if (win && rich) say = win === rich ? josa(win.name, '이', '가') + ' 이긴 비율(' + win.n + '건 중 ' + win.hit + '건)도, 번 돈(' + money(rich.sum) + ')도 가장 앞서요. ' : '이긴 비율은 ' + josa(win.name, '이', '가') + ' 가장 높은데(' + win.n + '건 중 ' + win.hit + '건, 합계 ' + money(win.sum) + '), 돈은 ' + josa(rich.name, '이', '가') + ' 가장 많이 벌었어요(' + money(rich.sum) + '). ';
+  $('win-read').hidden = false;
+  $('win-read').textContent = say + '봉우리가 넓을수록 아직 건수가 적어서 확실하지 않다는 뜻이고, 흰 선이 짐작한 승률이에요. 건수가 적으면 짐작한 승률은 50% 쪽으로 당겨져요.' + (rest ? ' 산 방법을 모르는 이전 보유 ' + rest + '건은 뺐어요.' : '');
+}
+
 function load(){
   Promise.all([get(BASE + 'live.json'), get(BASE + 'summary.json'), get(CONF + 'd_rules.json'), get(CONF + 'd_changelog.json')]).then(function(r){
     var live = r[0], sum = r[1];
@@ -473,6 +555,7 @@ function load(){
     (d ? get(BASE + 'days/' + d + '.json') : Promise.resolve(null)).then(function(day){
       if (!live && !sum){ $('now').innerHTML = '<b>지금 D는</b><span>첫 운영 전이에요. 오늘 저녁 6시(한국 시각)쯤 시작해요.</span>'; $('chip').textContent = '시작 전'; }
       render(live, sum, r[2], r[3], day);
+      loadTrades(sum);
       get(CBASE + 'close.json').then(function(cl){ renderCmp(sum, cl); });
     });
   });
