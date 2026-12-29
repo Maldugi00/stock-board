@@ -162,14 +162,14 @@ svg text{font-family:var(--font-mono);font-size:10px;fill:var(--muted)}
     <div class="sec-head"><h2 id="h-flow">하루 운영 흐름</h2><span class="eyebrow" id="upd"></span></div>
     <div class="panel">
       <div class="flow" id="flow">
-        <div class="node" data-s="scan"><b>후보</b><span class="c">09:45</span><span class="e">고르기</span><span class="n" id="f-scan">—</span></div>
-        <div class="node" data-s="am"><b>오전</b><span class="c">10:00</span><span class="e">~11:30</span><span class="n" id="f-am">—</span></div>
-        <div class="node" data-s="rest"><b>정리</b><span class="c">11:30</span><span class="e">~13:30</span><span class="n" id="f-rest">규칙 점검</span></div>
+        <div class="node" data-s="scan"><b>후보</b><span class="c" data-hm="09:45">09:45</span><span class="e">고르기</span><span class="n" id="f-scan">—</span></div>
+        <div class="node" data-s="am"><b>오전</b><span class="c" data-hm="10:00">10:00</span><span class="e" data-hm="~11:30">~11:30</span><span class="n" id="f-am">—</span></div>
+        <div class="node" data-s="rest"><b>정리</b><span class="c" data-hm="11:30">11:30</span><span class="e">~13:30</span><span class="n" id="f-rest">규칙 점검</span></div>
         <div class="node" data-s="pm"><b>오후</b><span class="c">13:30</span><span class="e">~15:00</span><span class="n" id="f-pm">—</span></div>
         <div class="node" data-s="end"><b>기록</b><span class="c">15:00</span><span class="e">하루 합계</span><span class="n" id="f-end">—</span></div>
       </div>
       <div class="beat"><span id="beat-l"></span><span id="beat-r"></span></div>
-      <p class="read" style="--c:var(--teal)">오전에는 11:20까지, 오후에는 14:40까지 새로 사고, 11:30·15:00에 남은 보유를 모두 정리해요. 동시에 10종목까지, 한 종목에 자산의 1/10을 넣고(간밤 미국장에 따라 50~100%), 오전·오후 각각 -4%면 그 시간대는 마감해요. 화면은 1~5분쯤 늦게 따라올 수 있어요.</p>
+      <p class="read" style="--c:var(--teal)" id="flow-read">오전에는 11:20까지, 오후에는 14:40까지 새로 사고, 11:30·15:00에 남은 보유를 모두 정리해요. 동시에 10종목까지, 한 종목에 자산의 1/10을 넣고(간밤 미국장에 따라 50~100%), 오전·오후 각각 -4%면 그 시간대는 마감해요. 화면은 1~5분쯤 늦게 따라올 수 있어요.</p>
     </div>
   </section>
 
@@ -276,6 +276,18 @@ function r2(x){ return x == null ? null : Math.round(x * 100) / 100; }
 
 var LIVE = null, STATE = null, LAB = null, SESS = null, SHOW_ALL = false;
 
+// 장이 늦게 열리는 날 {날짜: 늦어지는 분} — scripts/danta.py 의 LATE_OPEN 과 같게. 그날만 오전 시각을 그만큼 늦춰 보여 준다.
+var LATE_OPEN = {'2027-01-04': 60};
+function lateMin(d){ return LATE_OPEN[d || (LIVE && isToday(LIVE.date) ? LIVE.date : todayKey())] || 0; }
+function addMin(hm, n){ var a = hm.split(':'), m = (+a[0]) * 60 + (+a[1]) + n; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+function lt(hm){ return addMin(hm, lateMin()); }
+function ltn(hm){ return +lt(hm).replace(':', ''); }
+var FLOW0 = $('flow-read').textContent;
+function renderLate(){
+  document.querySelectorAll('[data-hm]').forEach(function(e){ e.textContent = e.dataset.hm.replace(/\d\d:\d\d/, lt); });
+  $('flow-read').textContent = lateMin() ? '오늘은 개장 지연일이에요(' + lt('09:00') + ' 개장). ' + FLOW0.replace(/11:20|11:30/g, lt) : FLOW0;
+}
+
 // ── 기록 계산 (scripts/danta.py 의 lab_stats · lab_rules · US_TESTS 와 같은 식) ──
 function labStats(rows){
   var out = {};
@@ -311,7 +323,7 @@ var US_TESTS = {
   '나스닥만': function(r){ return lvl(r.usv.nasdaq); },
   '거꾸로': function(r){ return strong(r) ? 0.5 : lvl(r.usv.score) === 0.5 ? 1 : 0.8; },
   '국내 확인': function(r){ return strong(r) ? (r.kr ? 1 : 0.5) : lvl(r.usv.score); },
-  '늦게 사기': function(r){ return strong(r) ? (r.t < '10:30' ? 0 : 1) : lvl(r.usv.score); },
+  '늦게 사기': function(r){ return strong(r) ? (r.t < addMin('10:30', lateMin(r.d)) ? 0 : 1) : lvl(r.usv.score); },
   '테마 위주': function(r){ return strong(r) ? (r.th ? 1 : 0.3) : lvl(r.usv.score); },
   '그록': function(r){ var g = {'1': 1, '0': 0.8, '-1': 0.5}[String(r.usv.grok)]; return g != null ? g : lvl(r.usv.score); }
 };
@@ -338,13 +350,13 @@ function phase(){
   var c = cLive(), hm = hmNow(), wd = kst().getUTCDay(), s = liveSess();
   if (LIVE && LIVE.fake) hm = +(String(LIVE.updated || '').slice(11, 16).replace(':', '')) || hm;
   if (!c){
-    if (LIVE && isToday(LIVE.date)) return LIVE.status === '휴장' ? 'off' : hm < 945 ? 'wait' : 'scan';
-    return (wd === 0 || wd === 6) ? 'off' : hm < 945 ? 'wait' : hm < 1500 ? 'scan' : 'off';
+    if (LIVE && isToday(LIVE.date)) return LIVE.status === '휴장' ? 'off' : hm < ltn('09:45') ? 'wait' : 'scan';
+    return (wd === 0 || wd === 6) ? 'off' : hm < ltn('09:45') ? 'wait' : hm < 1500 ? 'scan' : 'off';
   }
   if (LIVE.status === '휴장') return 'off';
   if (s === '오후') return c.status === '운영 중' ? 'pm' : 'end';
-  if (LIVE.stage === 'scan' || LIVE.stage === 'wait' || hm < 1000) return 'scan';
-  if (c.status === '운영 중' && hm < 1131) return 'am';
+  if (LIVE.stage === 'scan' || LIVE.stage === 'wait' || hm < ltn('10:00')) return 'scan';
+  if (c.status === '운영 중' && hm < ltn('11:31')) return 'am';
   return hm >= 1500 ? 'end' : 'rest';
 }
 
@@ -386,6 +398,7 @@ function render(){
   $('cr-s').textContent = D.length ? '12/10부터 ' + D.length + '일' : '';
   if (!SESS) SESS = liveSess() || (hmNow() >= 1320 && hmNow() < 1530 ? '오후' : '오전');
   renderNow(ph, o);
+  renderLate();
   renderFlow(ph);
   renderSeg();
   renderProg();
@@ -401,9 +414,9 @@ function renderNow(ph, o){
   var c = cLive(), ld = lastDay(), T = c ? c.trades || [] : [], w = T.filter(function(t){ return t.pnl > 0; }).length, P = c ? c.positions || [] : [];
   var t = '';
   if (ph === 'off') t = '오늘은 매매가 없는 날이에요.' + (ld ? ' 마지막 운영은 ' + ld.date.slice(5).replace('-', '/') + ' (' + sgn(ld.pct) + '%)였어요.' : '');
-  else if (ph === 'wait') t = '09:45에 후보를 찾기 시작해요.';
-  else if (ph === 'scan') t = '후보를 고르고 있어요. 10:00에 오전 매매를 시작해요.';
-  else if (ph === 'am') t = '오전 매매 중이에요. 지금까지 ' + T.length + '번 사고팔았고 ' + w + '번 이익, 지금 ' + P.length + '종목을 들고 있어요. 11:20까지 새로 사요.';
+  else if (ph === 'wait') t = lt('09:45') + '에 후보를 찾기 시작해요.';
+  else if (ph === 'scan') t = '후보를 고르고 있어요. ' + lt('10:00') + '에 오전 매매를 시작해요.';
+  else if (ph === 'am') t = '오전 매매 중이에요. 지금까지 ' + T.length + '번 사고팔았고 ' + w + '번 이익, 지금 ' + P.length + '종목을 들고 있어요. ' + lt('11:20') + '까지 새로 사요.';
   else if (ph === 'rest') t = '오전 매매가 끝났어요 (' + sgn(o.am) + '%, ' + T.length + '번 중 ' + w + '번 이익). 오후 1:30에 오전과 따로 만든 규칙으로 다시 시작해요.';
   else if (ph === 'pm') t = '오후 매매 중이에요. 오전 ' + sgn(o.am) + '%에 이어 오후 ' + sgn(o.pm) + '%, 지금 ' + P.length + '종목을 들고 있어요. 14:40까지 새로 사요.';
   else if (ph === 'end') t = liveSess() === '오후' ? '오늘 매매가 끝났어요. 오전 ' + sgn(o.am) + '% · 오후 ' + sgn(o.pm) + '%, 합계 ' + sgn(o.today) + '%예요.' : '오전 매매는 ' + sgn(o.am) + '%로 끝났고, 오후 매매 기록은 아직 없어요.';
@@ -423,7 +436,7 @@ function renderFlow(ph){
   var co = cands.filter(function(x){ return x.c_only; }).length;
   $('f-scan').textContent = cands.length ? cands.length + '종목' : '—';
   var T = c ? c.trades || [] : [];
-  var am = T.filter(function(t){ return t.buy_t < '12:00'; }).length, pm = T.length - am;
+  var am = T.filter(function(t){ return t.buy_t < lt('12:00'); }).length, pm = T.length - am;
   $('f-am').textContent = c ? am + '번' : '—';
   $('f-pm').textContent = s === '오후' ? pm + '번' : '—';
   $('f-end').textContent = ph === 'end' ? T.length + '번' : '—';
@@ -516,7 +529,7 @@ function renderSrc(){
   var s = groupAvg(rows, function(r){ return r.src || '모름'; }).sort(function(a, b){ return b.v - a.v; });
   hbars('src', s);
   var slots = [['10:00', '10:30'], ['10:30', '11:00'], ['11:00', '11:30'], ['13:30', '14:00'], ['14:00', '14:30'], ['14:30', '15:00']];
-  var t = groupAvg(rows, function(r){ var x = String(r.t || '').slice(0, 5); for (var i = 0; i < slots.length; i++) if (x >= slots[i][0] && x < slots[i][1]) return slots[i][0] + '~'; return null; })
+  var t = groupAvg(rows, function(r){ var x = String(r.t || '').slice(0, 5), lm = lateMin(r.d); if (lm && x && (r.s || '오전') === '오전') x = addMin(x, -lm); for (var i = 0; i < slots.length; i++) if (x >= slots[i][0] && x < slots[i][1]) return slots[i][0] + '~'; return null; })
     .sort(function(a, b){ return a.k < b.k ? -1 : 1; });
   hbars('tod', t);
 }
@@ -527,7 +540,7 @@ function renderUS(){
   var rule = (lb && lb.us_rule) || '종합';
   var us = lb && lb.us;
   $('us-now').innerHTML = us && us.label ? '오늘 간밤 미국장 <b class="' + (us.label === '강세' ? 'up' : us.label === '약세' ? 'down' : '') + '">' + esc(us.label) + '</b>' + (us.text ? ' <span style="color:var(--muted)">(' + esc(us.text) + ')</span>' : '') +
-    ' → 지금 쓰는 방식 <b style="color:var(--teal)">' + esc(rule) + '</b>' + (lb.themes && lb.themes.length ? ' · 강세 테마 ' + esc(lb.themes.join(', ')) : '') : '<span style="color:var(--muted)">오늘 미국장 자료는 10:00 매매 시작 때 붙어요. 지금 쓰는 방식: ' + esc(rule) + '</span>';
+    ' → 지금 쓰는 방식 <b style="color:var(--teal)">' + esc(rule) + '</b>' + (lb.themes && lb.themes.length ? ' · 강세 테마 ' + esc(lb.themes.join(', ')) : '') : '<span style="color:var(--muted)">오늘 미국장 자료는 ' + lt('10:00') + ' 매매 시작 때 붙어요. 지금 쓰는 방식: ' + esc(rule) + '</span>';
   $('us-n').textContent = st.n ? st.days + '일 · ' + st.n + '건' : '';
   var items = Object.keys(US_TESTS).map(function(k){ return {k: k, v: st.avg[k], note: US_NOTE[k], sub: US_NOTE[k]}; }).filter(function(x){ return x.v != null; });
   hbars('us', items, rule);

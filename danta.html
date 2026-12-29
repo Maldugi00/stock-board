@@ -163,7 +163,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
     <div class="sec-head"><h2 id="h-flow">운영 흐름</h2><span class="eyebrow" id="upd"></span></div>
     <div class="panel">
       <div class="flow" id="flow">
-        <div class="node" data-s="wait"><b>대기</b><span class="c" id="f-wait">—</span><div>09:45 시작</div></div>
+        <div class="node" data-s="wait"><b>대기</b><span class="c" id="f-wait">—</span><div id="t-wait">09:45 시작</div></div>
         <div class="node" data-s="scan"><b>후보</b><span class="c" id="f-scan">0</span><div>종목</div></div>
         <div class="node" data-s="box"><b>박스</b><span class="c" id="f-box">0</span><div>계산</div></div>
         <div class="node" data-s="trade"><b>매매</b><span class="c" id="f-pos">0/5</span><div>보유</div></div>
@@ -176,7 +176,7 @@ footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);paddin
   </section>
 
   <section aria-labelledby="h-curve">
-    <div class="sec-head"><h2 id="h-curve">오늘 자산 곡선</h2><span class="eyebrow">10:00 ~ 11:30</span></div>
+    <div class="sec-head"><h2 id="h-curve">오늘 자산 곡선</h2><span class="eyebrow" id="t-curve">10:00 ~ 11:30</span></div>
     <div class="panel"><div id="curve"></div>
       <p class="read" style="--c:var(--teal)">가운데 실선이 오늘 시작 자산, 위·아래 점선이 +2% 목표와 -2% 한도예요. ▲는 산 때, ▼는 판 때입니다. 곡선은 보유 종목을 지금 판다고 치고 수수료·세금까지 뺀 값이에요.</p></div>
   </section>
@@ -282,6 +282,17 @@ function get(url){ return fetch(url + '?t=' + Math.floor(Date.now() / 30000), {c
 
 var STATE = null, LIVE = null, PICK = null;
 
+// 장이 늦게 열리는 날 {날짜: 늦어지는 분} — scripts/danta.py 의 LATE_OPEN 과 같게. 그날만 오전 시각을 그만큼 늦춰 보여 준다.
+var LATE_OPEN = {'2027-01-04': 60};
+function lateMin(){ return LATE_OPEN[LIVE && isToday(LIVE.date) ? LIVE.date : new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)] || 0; }
+function lt(hm){ var a = hm.split(':'), m = (+a[0]) * 60 + (+a[1]) + lateMin(); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+var FLOW0 = $('flow-read').textContent;
+function renderLate(){
+  $('t-wait').textContent = lt('09:45') + ' 시작';
+  $('t-curve').textContent = lt('10:00') + ' ~ ' + lt('11:30');
+  $('flow-read').textContent = lateMin() ? '오늘은 개장 지연일이에요(' + lt('09:00') + ' 개장). ' + FLOW0.replace(/\d\d:\d\d/g, lt) : FLOW0;
+}
+
 function render(){
   var L = LIVE, S = STATE || {days: [], equity: START};
   $('test').hidden = !(L && L.fake);
@@ -306,6 +317,7 @@ function render(){
   $('cr-s').textContent = '+2% 달성 ' + wins + '/' + S.days.length;
   $('gmk').style.left = Math.max(0, Math.min(100, 50 + dr * 25)) + '%';
 
+  renderLate();
   renderFlow(L, running);
   renderCurve(L && isToday(L.date) ? L : null);
   renderPos(L && isToday(L.date) ? L : null);
@@ -346,17 +358,17 @@ function renderFlow(L, running){
 
 function renderCurve(L){
   var W = 520, H = 200, pl = 44, pr = 8, pt = 12, pb = 22;
-  if (!L || !L.curve || !L.curve.length){ $('curve').innerHTML = '<p class="empty">10:00에 운영이 시작되면 곡선이 그려져요.</p>'; return; }
+  if (!L || !L.curve || !L.curve.length){ $('curve').innerHTML = '<p class="empty">' + lt('10:00') + '에 운영이 시작되면 곡선이 그려져요.</p>'; return; }
   var s0 = L.start, lo = s0 * 0.975, hi = s0 * 1.025;
   L.curve.forEach(function(p){ lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
-  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; return pl + Math.max(0, Math.min(90, m)) / 90 * (W - pl - pr); }
+  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600 - lateMin(); return pl + Math.max(0, Math.min(90, m)) / 90 * (W - pl - pr); }
   function ty(v){ return pt + (hi - v) / (hi - lo) * (H - pt - pb); }
   var g = '';
   [[s0 * 1.02, 'var(--up)', '+2%'], [s0, 'var(--muted)', '0'], [s0 * 0.98, 'var(--down)', '-2%']].forEach(function(r, i){
     g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ty(r[0]) + '" y2="' + ty(r[0]) + '" stroke="' + r[1] + '" stroke-width="1" ' + (i === 1 ? '' : 'stroke-dasharray="4 4"') + ' opacity=".7"/>';
     g += '<text x="' + (pl - 6) + '" y="' + (ty(r[0]) + 3) + '" text-anchor="end">' + r[2] + '</text>';
   });
-  ['10:00', '10:30', '11:00', '11:30'].forEach(function(h){ g += '<text x="' + tx(h) + '" y="' + (H - 6) + '" text-anchor="' + (h === '11:30' ? 'end' : 'middle') + '">' + h + '</text>'; });
+  ['10:00', '10:30', '11:00', '11:30'].map(lt).forEach(function(h){ g += '<text x="' + tx(h) + '" y="' + (H - 6) + '" text-anchor="' + (h === lt('11:30') ? 'end' : 'middle') + '">' + h + '</text>'; });
   var path = L.curve.map(function(p, i){ return (i ? 'L' : 'M') + tx(p[0]).toFixed(1) + ' ' + ty(p[1]).toFixed(1); }).join(' ');
   var last = L.curve[L.curve.length - 1], col = last[1] >= s0 ? 'var(--up)' : 'var(--down)';
   var area = path + ' L' + tx(last[0]).toFixed(1) + ' ' + ty(s0).toFixed(1) + ' L' + tx(L.curve[0][0]).toFixed(1) + ' ' + ty(s0).toFixed(1) + ' Z';
@@ -390,7 +402,7 @@ function renderPos(L){
 function stCls(s){ return s === '보유' ? 'hold' : s === '조건 충족' ? 'ready' : (s === '제외' || s === '오늘 끝' || s === '쉬는 중') ? 'off' : 'wait'; }
 function renderCands(L){
   var C = L ? L.cands || [] : [];
-  if (!C.length){ $('cands').innerHTML = '<li class="empty">09:45에 후보를 골라요.</li>'; return; }
+  if (!C.length){ $('cands').innerHTML = '<li class="empty">' + lt('09:45') + '에 후보를 골라요.</li>'; return; }
   var rank = {'보유':0, '조건 충족':1, '돌파 대기':2, '돌파 확인 중':1,'너무 오름':3, '보류':4, '매도 완료':5, '쉬는 중':6, '오늘 끝':7, '제외':8};
   C = C.slice().sort(function(a, b){ return (rank[a.state] == null ? 9 : rank[a.state]) - (rank[b.state] == null ? 9 : rank[b.state]); });
   $('cands').innerHTML = C.map(function(c){
@@ -476,7 +488,7 @@ function miniCurve(series, s0){
   var W = 520, H = 120, pl = 8, pr = 8, pt = 8, pb = 8, lo = s0 * 0.99, hi = s0 * 1.01;
   series.forEach(function(c){ (c.pts || []).forEach(function(p){ lo = Math.min(lo, p[1] / c.s * s0); hi = Math.max(hi, p[1] / c.s * s0); }); });
   var two = series.some(function(c){ return (c.pts || []).some(function(p){ return p[0] >= '13:00'; }); });   // 오후가 있으면 왼쪽 절반 오전, 오른쪽 절반 오후
-  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; if (m >= 210) m = 90 + Math.min(90, m - 210); else m = Math.max(0, Math.min(90, m)); return pl + m / (two ? 180 : 90) * (W - pl - pr); }
+  function tx(hm){ var a = hm.split(':'); var m = (+a[0]) * 60 + (+a[1]) - 600; if (m >= 210) m = 90 + Math.min(90, m - 210); else m = Math.max(0, Math.min(90, m - lateMin())); return pl + m / (two ? 180 : 90) * (W - pl - pr); }
   function ty(v){ return pt + (hi - v) / (hi - lo) * (H - pt - pb); }
   var g = '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ty(s0) + '" y2="' + ty(s0) + '" stroke="var(--muted)" stroke-dasharray="3 4" opacity=".6"/>';
   series.forEach(function(c){

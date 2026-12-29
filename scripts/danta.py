@@ -40,8 +40,11 @@ C 계좌 = 탐색 계좌(2026-12-11부터. 12/10 하루는 주도주 돌파 규�
   '샀다면'으로 가상 추적해서 같은 팔기 규칙으로 결과를 남긴다(장부에는 넣지 않는다).
 비용: 수수료 사고팔 때 각 0.015%, 팔 때 거래세 0.20%(ETF 면제), 체결은 불리하게 1호가 밀린 값.
 
+개장 지연일(LATE_OPEN): 새해 첫 거래일처럼 장이 늦게 열리는 날은 오전 시각만 그만큼 통째로 늦춘다. 오후(13:20~)와 매매 규칙은 그대로.
+  2027-01-04 = 10:00 개장 → 10:45 후보, 10:00~10:59 박스, 11:00~12:30 매매. 그날 기록에는 day_type "개장 지연일" 이 붙는다.
+
 - 조회 API와 실시간 시세만 쓴다. 주문·계좌 API는 부르지 않는다. 키·토큰은 출력하지 않는다.
-- DANTA_FAKE=1 이면 가짜 시세와 빠른 시계로 하루를 돌려 본다(시험용). DANTA_CHECK=1 은 연결 점검만.
+- DANTA_FAKE=1 이면 가짜 시세와 빠른 시계로 하루를 돌려 본다(시험용, DANTA_FAKE_DATE=2027-01-04 처럼 날짜를 정할 수 있다). DANTA_CHECK=1 은 연결 점검만.
 """
 import copy
 import json
@@ -71,7 +74,26 @@ SCAN_N = 200
 POOL_N = 60
 MAX_ENTRY_PER_CODE = 2
 COOLDOWN = 600            # 손절·VWAP 이탈한 종목은 10분 쉬었다 본다(초)
-T_SCAN, T_OPEN, T_CLOSE, T_END = "0945", "1000", "1129", "1130"
+
+# 장이 늦게 열리는 날 {날짜: 늦어지는 분}. 없는 날은 SHIFT 가 0 이라 모든 시각이 원래 그대로다.
+LATE_OPEN = {"2027-01-04": 60}   # 새해 첫 거래일 10:00 개장(마감 15:30 그대로)
+RUN_DATE = (os.environ.get("DANTA_FAKE_DATE") if FAKE else None) or datetime.now(KST).strftime("%Y-%m-%d")
+SHIFT = LATE_OPEN.get(RUN_DATE, 0)
+MARK = {"day_type": "개장 지연일"} if SHIFT else {}   # 그날 기록(live·days·state)에 붙는 표시
+
+
+def late(hhmm, mins=None):
+    """오전 시각 "HHMM" 을 개장이 늦은 만큼 미룬다."""
+    m = int(hhmm[:2]) * 60 + int(hhmm[2:]) + (SHIFT if mins is None else mins)
+    return f"{m // 60:02d}{m % 60:02d}"
+
+
+def colon(hhmm):
+    return f"{hhmm[:2]}:{hhmm[2:]}"
+
+
+T_MKT, T_BOX = late("0900"), late("0959")   # 장 시작, 오전 박스의 마지막 1분봉
+T_SCAN, T_OPEN, T_CLOSE, T_END = late("0945"), late("1000"), late("1129"), late("1130")
 TICK_WS, TICK_REST = 0.5, 15   # 실시간이면 0.5초마다 판단 (조회·저장은 옆 실(thread)에서 해서 판단을 막지 않는다)
 TICK_MIN = 0.05           # 한 번 판단한 뒤 최소로 쉬는 시간(초)
 STALE_SEC = 30            # 실시간 체결이 이만큼 없으면 옆에서 조회로 한 번 더 확인
@@ -80,21 +102,21 @@ PUSH_SEC = 60
 FLAG_SEC = 300            # 실시간일 때도 상한가·VI·정지 여부는 5분마다 조회로 확인
 
 AB_RESTART = "2026-12-15"   # A·B 2차: 이날부터 새 1,000만원으로 다시 시작 (1차 기록은 state["round1"])
-AB2 = {"first_buy": "1030",  # 10:00~10:30 매수 안 함 (그 사이 신호는 '놓친 신호'로 기록)
+AB2 = {"first_buy": late("1030"),  # 10:00~10:30 매수 안 함 (그 사이 신호는 '놓친 신호'로 기록)
        "vwap_max": 0.025,    # VWAP보다 2.5% 넘게 위면 안 삼
        "confirm": 10}        # 박스 고가 위에서 10초 넘게 버틴 뒤에만 삼
 RULES = {
     "A": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
-          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1100",
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": late("1100"),
           "time_stop": None, "protect": None, "lev_max": None, "rank": False, "slots": 5,
           "weak": {"max_pos": 3, "chase": 0.008}, **AB2},
     "B": {"stop": 0.010, "take": 0.015, "trail_on": 0.010, "trail_keep": 0.002, "chase": 0.015,
-          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": "1100",
+          "day_target": 0.02, "day_limit": -0.02, "max_pos": 5, "last_buy": late("1100"),
           "time_stop": [25, 0.005], "protect": [0.012, 0.006], "lev_max": 1, "rank": True,
           "regime": {"up": [[2.0, 0.05], [1.5, 0.04], [1.0, 0.03]], "down": -1.0}, "slots": 5,
           "weak": {"max_pos": 3, "chase": 0.008}, "reentry_high": True, "watch2": {"box_w": 0.08}, **AB2},
     "C": {"stop": 0.010, "take": None, "chase": 0.015, "day_target": None, "day_limit": -0.04, "max_pos": 10, "slots": 10,
-          "last_buy": "1120", "time_stop": None, "protect": None, "lev_max": None, "rank": True, "wide": True, "explore": True},
+          "last_buy": late("1120"), "time_stop": None, "protect": None, "lev_max": None, "rank": True, "wide": True, "explore": True},
 }
 EXITS = {                 # C 탐색: 파는 방법 (모두 11:30 정리)
     "짧게": {"stop": 0.007, "take": 0.010, "no_vwap": True},
@@ -111,7 +133,7 @@ SRC_MAX = {"아침 뉴스": 3, "강세 테마": 4, "당일 급등": 5, "거래�
 US_MIX = {"sox": 0.5, "nasdaq": 0.3, "sp500": 0.2}
 US_NAME = {"sox": "필라델피아 반도체", "nasdaq": "나스닥", "sp500": "S&P500"}
 SCOUT_N = 400             # 시가총액 상위 몇 개까지 훑나
-SCOUT_AM, SCOUT_PM = ("0945", "1110"), ("1320", "1430")
+SCOUT_AM, SCOUT_PM = (late("0945"), late("1110")), ("1320", "1430")
 T_PM_PREP, T_PM_OPEN, T_PM_LAST, T_PM_CLOSE = "1320", "1330", "1440", "1500"
 C_EXTRA = 8
 
@@ -121,7 +143,7 @@ class Clock:
     """진짜 시계. 가짜 모드에서는 sleep 할 때 시각만 앞으로 민다."""
 
     def __init__(self):
-        self.fake_now = datetime.now(KST).replace(hour=9, minute=44, second=0, microsecond=0) if FAKE else None
+        self.fake_now = datetime.strptime(RUN_DATE, "%Y-%m-%d").replace(hour=9, minute=44, tzinfo=KST) if FAKE else None
 
     def now(self):
         return self.fake_now if FAKE else datetime.now(KST)
@@ -437,16 +459,16 @@ class RealFeed:
         return q
 
     def opening_bars(self, code):
-        """오늘 09:00~09:59 1분봉 [hhmm, 시, 고, 저, 종, 량]"""
+        """오늘 장 시작 뒤 첫 한 시간(보통 09:00~09:59) 1분봉 [hhmm, 시, 고, 저, 종, 량]"""
         c, have = self.c, {}
-        for hour in ("095900", "092900"):
+        for hour in (T_BOX + "00", late("0929") + "00"):
             js = self.k.get(c.Q + "inquire-time-itemchartprice", "FHKST03010200",
                             {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code, "FID_INPUT_HOUR_1": hour,
                              "FID_PW_DATA_INCU_YN": "N", "FID_ETC_CLS_CODE": ""}, f"분봉 {code}")
             for r in (js or {}).get("output2") or []:
                 if r.get("stck_bsop_date") == self.today:
                     b = c.bar(r)
-                    if 900 <= b[0] <= 959:
+                    if int(T_MKT) <= b[0] <= int(T_BOX):
                         have[b[0]] = b
         return [have[h] for h in sorted(have)]
 
@@ -498,12 +520,12 @@ class FakeFeed:
             base = random.choice([4200, 18500, 61000, 132000, 245000])
             drift = random.gauss(0.00004, 0.00012)
             self.st[code] = {"p": base, "prev": base, "drift": drift, "vol": 0, "val": 0, "hi": base, "lo": base, "last_t": None}
-            self._advance(code, 900)
+            self._advance(code, int(T_MKT))
         return self.st[code]
 
     def _advance(self, code, hhmm_now):
         s = self.st[code]
-        t0 = s["last_t"] or 900
+        t0 = s["last_t"] or int(T_MKT)
         mins = max(0, (hhmm_now // 100 * 60 + hhmm_now % 100) - (t0 // 100 * 60 + t0 % 100))
         for _ in range(mins * 4):
             s["p"] = max(100, s["p"] * (1 + s["drift"] + random.gauss(0, 0.0012)))
@@ -532,7 +554,7 @@ class FakeFeed:
         for m in range(60):
             o = p
             p = p * (1 + s["drift"] * 4 + random.gauss(0, 0.002))
-            out.append([900 + m, int(o), int(max(o, p) * 1.001), int(min(o, p) * 0.999), int(p), random.randint(1000, 9000)])
+            out.append([int(T_MKT) + m, int(o), int(max(o, p) * 1.001), int(min(o, p) * 0.999), int(p), random.randint(1000, 9000)])
         s["p"] = p
         return out
 
@@ -601,7 +623,7 @@ class Book:
         self.status, self.reason_end = "운영 중", ""
         self.peak_ret = 0.0
         self.curve = []
-        self.end_hm = "11:30"
+        self.end_hm = colon(T_END)
         self.skip = None          # 쉬는 날이면 그 이유
 
     def log(self, kind, code, text):
@@ -925,6 +947,11 @@ def _strong(r):
     return (r["usv"].get("score") or 0) >= 1
 
 
+def late_buy(r):
+    """'늦게 사기'의 기준 시각. 보통 10:30, 개장 지연일의 신호는 그만큼 뒤."""
+    return colon(late("1030", LATE_OPEN.get(r.get("d", RUN_DATE), 0)))
+
+
 # 미국장 반영 방식: 신호 하나(r)에 돈을 얼마나(0~1) 넣을지. r 은 {t, th, kr(10시에 두 지수가 시가 위였나), usv{sox,nasdaq,sp500,score}}
 US_TESTS = {
     "종합": lambda r: _lvl(r["usv"].get("score")),
@@ -933,7 +960,7 @@ US_TESTS = {
     "나스닥만": lambda r: _lvl(r["usv"].get("nasdaq")),
     "거꾸로": lambda r: 0.5 if _strong(r) else 1.0 if _lvl(r["usv"].get("score")) == 0.5 else 0.8,
     "국내 확인": lambda r: (1.0 if r.get("kr") else 0.5) if _strong(r) else _lvl(r["usv"].get("score")),
-    "늦게 사기": lambda r: (0.0 if r["t"] < "10:30" else 1.0) if _strong(r) else _lvl(r["usv"].get("score")),
+    "늦게 사기": lambda r: (0.0 if r["t"] < late_buy(r) else 1.0) if _strong(r) else _lvl(r["usv"].get("score")),
     "테마 위주": lambda r: (1.0 if r.get("th") else 0.3) if _strong(r) else _lvl(r["usv"].get("score")),
     # 2026-12-18 추가: 그록 '미국 증시 마감 후 일일 브리핑' 메일의 국내 영향 판단(긍정 1 / 중립 0 / 부정 -1)으로 금액 조절.
     # 그록 판단이 없는 날은 '종합'과 같게 계산해서, 그록이 있는 날의 차이만 비교에 남는다.
@@ -1283,7 +1310,7 @@ class Day:
         self._wrote = time.time()
         A, B = self.A, self.B
         save("live.json", {
-            "date": self.date, "updated": CLOCK.now().strftime("%Y-%m-%d %H:%M:%S"), "fake": FAKE,
+            "date": self.date, **MARK, "updated": CLOCK.now().strftime("%Y-%m-%d %H:%M:%S"), "fake": FAKE,
             "status": self.status, "stage": self.stage, "ticks": self.ticks, "tick_avg": self.tick_avg(), "pool": self.pool_note,
             "start": round(A.start_equity), "equity": round(A.equity()), "cash": round(A.cash), "ret": round(A.ret() * 100, 3),
             "positions": A.positions_view(), "curve": A.curve, "trades": A.trades, "ghosts": A.ghost_view(),
@@ -1573,6 +1600,8 @@ def main():
     state["rule_changes"].append({"from": "2026-12-15", "what": "A·B·C 판단 간격 약 3.5초 → 0.5초 (실시간 시세일 때). 손절·익절이 더 제때 일어나도록, 조회·저장은 판단과 따로 돌림"})
     state["rule_changes"].append({"from": AB_RESTART, "what": "A·B 2차 시작 (새 1,000만원): 10:30부터 11:00까지만 매수 · VWAP보다 2.5% 넘게 위면 안 삼 · 박스 고가 위 10초 버틴 뒤 매수 · 10:30 전 신호는 놓친 신호로 기록. 1차(12/8~12/14) 기록은 state.round1"})
     today = CLOCK.now().strftime("%Y-%m-%d")
+    if today >= "2027-01-04":
+        state["rule_changes"].append({"from": "2027-01-04", "what": "이날 하루만 개장 지연일(10:00 개장): A·B·C 오전 시각을 모두 1시간씩 늦춤 (박스 10:00~10:59, 매매 11:00~12:30, A·B 매수 11:30~12:00, C 매수 12:20까지). 손절·익절·금액 규칙과 오후 매매는 그대로. 그날 기록에는 day_type = 개장 지연일"})
     if today >= AB_RESTART and not state.get("round1"):
         state["round1"] = {k: state.get(k) for k in ("days", "b_days", "equity", "b_equity", "began", "b_began")}
         state.update(days=[], b_days=[], equity=START_CASH, b_equity=START_CASH, began=None, b_began=None, ab_round=2, ab_from=today)
@@ -1593,6 +1622,8 @@ def main():
     feed = FakeFeed() if FAKE else RealFeed()
     day = Day(feed, state)
     day.status, day.stage = "대기", "wait"
+    if SHIFT:
+        day.log("안내", None, f"개장 지연일: 오늘은 장이 {colon(T_MKT)}에 열려서 오전 매매를 {SHIFT}분 늦춰 {colon(T_OPEN)}~{colon(T_END)}에 해요")
     day.write()
     push(force=True)
 
@@ -1613,7 +1644,7 @@ def main():
         return
     for code, cd in day.cands.items():
         if "orh" in cd:
-            day.log("박스", code, f"09:00~09:59 고가 {cd['orh']:,}원 · 저가 {cd['orl']:,}원")
+            day.log("박스", code, f"{colon(T_MKT)}~{colon(T_BOX)} 고가 {cd['orh']:,}원 · 저가 {cd['orl']:,}원")
     day.assess()
     u = day.us
     day.log("미국장", None, (f"{u['label']} ({u['text']} → 종합 {u['score']:+.2f}%)" if u["score"] is not None else "자료 없음")
@@ -1651,11 +1682,11 @@ def main():
     state["b_began"] = state["b_began"] or today
     state["c_began"] = state["c_began"] or today
     keys = ("date", "n", "start", "end", "pnl", "pct", "trades", "wins", "cost", "status", "peak_pct", "missed", "missed_wins", "missed_pnl")
-    state["days"].append({k: rep[k] for k in keys})
-    state["b_days"].append(dict({k: repb[k] for k in keys}, **({"w2": repb["w2"]} if "w2" in repb else {})))
-    state["c_days"].append({k: repc[k] for k in keys})
+    state["days"].append(dict({k: rep[k] for k in keys}, **MARK))
+    state["b_days"].append(dict({k: repb[k] for k in keys}, **({"w2": repb["w2"]} if "w2" in repb else {}), **MARK))
+    state["c_days"].append(dict({k: repc[k] for k in keys}, **MARK))
     state["equity"], state["b_equity"], state["c_equity"] = rep["end"], repb["end"], repc["end"]
-    save(f"days/{today}.json", dict(rep, trades_list=day.A.trades, curve=day.A.curve, events=day.events, ghosts=day.A.ghost_view(),
+    save(f"days/{today}.json", dict(rep, **MARK, trades_list=day.A.trades, curve=day.A.curve, events=day.events, ghosts=day.A.ghost_view(),
                                      b=dict(repb, trades_list=day.B.trades, curve=day.B.curve, ghosts=day.B.ghost_view()),
                                      c=dict(repc, trades_list=day.C.trades, curve=day.C.curve, ghosts=day.C.ghost_view(), lab=dict(day.C.lab_view(), signals=day.C.rows)),
                                      feed=feed.stats(), tick_avg=day.tick_avg(), regime=day.regime,
